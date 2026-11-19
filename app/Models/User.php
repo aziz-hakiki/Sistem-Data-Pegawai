@@ -13,6 +13,8 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
+        'nip',
+        'pegawai_id',
         'password',
         'role',
         'status',
@@ -51,5 +53,20 @@ class User extends Authenticatable
     public function isViewer(): bool
     {
         return $this->role === 'viewer';
+    }
+
+    public function isPegawai(): bool
+    {
+        return $this->role === 'pegawai';
+    }
+
+    public function pegawai(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Pegawai::class, 'pegawai_id');
+    }
+
+    public function dynamicTableRows(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DynamicTableRow::class, 'user_id');
     }
 }

@@ -3,8 +3,17 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\MasterDataController;
 use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\AkunPegawaiController;
+use App\Http\Controllers\PortalPegawaiController;
+use App\Http\Controllers\TabelUserController;
+use App\Http\Controllers\VerifikasiDokumenController;
+
+Route::get('/', function () {
+    return redirect()->route('login');
+});
 
 // Autentikasi Pengguna
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -12,8 +21,15 @@ Route::post('/login', [AuthController::class, 'login'])->name('login.post');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // Halaman Utama & Dashboard
-Route::get('/', [DashboardController::class, 'index'])->name('home');
 Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+// Manajemen Data Master (Dropdown: Golongan, Jabatan, Unit Kerja, Status, Pendidikan)
+Route::prefix('master-data')->name('master-data.')->group(function () {
+    Route::get('/', [MasterDataController::class, 'index'])->name('index');
+    Route::post('/', [MasterDataController::class, 'store'])->name('store');
+    Route::put('/{id}', [MasterDataController::class, 'update'])->name('update');
+    Route::delete('/{id}', [MasterDataController::class, 'destroy'])->name('destroy');
+});
 
 // Manajemen Data Pegawai (CRUD, Import, Ekspor)
 Route::prefix('pegawai')->name('pegawai.')->group(function () {
@@ -25,10 +41,46 @@ Route::prefix('pegawai')->name('pegawai.')->group(function () {
     Route::get('/export', [PegawaiController::class, 'export'])->name('export');
 });
 
-// Manajemen Akun Pengguna
+// Manajemen Tabel User Dinamis (Konfigurasi Tabel Tambahan untuk Pegawai)
+Route::prefix('tabel-user')->name('tabel-user.')->group(function () {
+    Route::get('/', [TabelUserController::class, 'index'])->name('index');
+    Route::post('/', [TabelUserController::class, 'store'])->name('store');
+    Route::put('/{id}', [TabelUserController::class, 'update'])->name('update');
+    Route::delete('/{id}', [TabelUserController::class, 'destroy'])->name('destroy');
+});
+
+// Manajemen Verifikasi Dokumen Admin
+Route::prefix('verifikasi-dokumen')->name('verifikasi-dokumen.')->group(function () {
+    Route::get('/', [VerifikasiDokumenController::class, 'index'])->name('index');
+    Route::get('/pegawai/{id}', [VerifikasiDokumenController::class, 'show'])->name('show');
+    Route::post('/{id}/status', [VerifikasiDokumenController::class, 'updateStatus'])->name('update-status');
+    Route::delete('/{id}', [VerifikasiDokumenController::class, 'destroy'])->name('destroy');
+});
+
+// Manajemen Akun Pegawai (NIP & Login Pegawai)
+Route::prefix('akun-pegawai')->name('akun-pegawai.')->group(function () {
+    Route::get('/', [AkunPegawaiController::class, 'index'])->name('index');
+    Route::post('/generate-all', [AkunPegawaiController::class, 'generateAll'])->name('generate-all');
+    Route::post('/buat/{pegawaiId}', [AkunPegawaiController::class, 'createAccount'])->name('create');
+    Route::put('/{userId}', [AkunPegawaiController::class, 'updateAccount'])->name('update');
+    Route::post('/{userId}/reset-password', [AkunPegawaiController::class, 'resetPassword'])->name('reset-password');
+    Route::delete('/{userId}', [AkunPegawaiController::class, 'destroy'])->name('destroy');
+});
+
+// Manajemen Akun Pengguna (Admin & Operator Sistem)
 Route::prefix('pengguna')->name('pengguna.')->group(function () {
     Route::get('/', [UserController::class, 'index'])->name('index');
     Route::post('/', [UserController::class, 'store'])->name('store');
     Route::put('/{id}', [UserController::class, 'update'])->name('update');
     Route::delete('/{id}', [UserController::class, 'destroy'])->name('destroy');
+});
+
+// Portal Pegawai (Khusus Pegawai Login dengan NIP)
+Route::prefix('portal')->name('portal.')->group(function () {
+    Route::get('/', [PortalPegawaiController::class, 'index'])->name('dashboard');
+    Route::get('/dokumen', [PortalPegawaiController::class, 'dokumen'])->name('dokumen');
+    Route::post('/dokumen', [PortalPegawaiController::class, 'uploadDokumen'])->name('dokumen.upload');
+    Route::post('/dokumen/{id}/verifikasi', [PortalPegawaiController::class, 'verifikasiDokumen'])->name('dokumen.verifikasi');
+    Route::delete('/dokumen/{id}', [PortalPegawaiController::class, 'destroyDokumen'])->name('dokumen.destroy');
+    Route::put('/kontak', [PortalPegawaiController::class, 'updateKontak'])->name('update-kontak');
 });

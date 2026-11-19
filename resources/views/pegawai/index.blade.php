@@ -4,31 +4,7 @@
 <div class="space-y-6 max-w-7xl mx-auto" x-data="pegawaiApp()">
     
     <!-- Flash Messages -->
-    @if(session('success'))
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                </svg>
-                <span>{{ session('success') }}</span>
-            </div>
-            <button onclick="this.parentElement.remove()" class="text-emerald-500 hover:text-emerald-700 text-base">&times;</button>
-        </div>
-    @endif
-
-    @if(session('error'))
-        <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <circle cx="12" cy="12" r="10" stroke-width="2"/>
-                    <line x1="12" y1="8" x2="12" y2="12" stroke-width="2"/>
-                    <line x1="12" y1="16" x2="12.01" y2="16" stroke-width="2"/>
-                </svg>
-                <span>{{ session('error') }}</span>
-            </div>
-            <button onclick="this.parentElement.remove()" class="text-rose-500 hover:text-rose-700 text-base">&times;</button>
-        </div>
-    @endif
+    @include('partials.alerts')
 
     <!-- Header Title & Action Buttons -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -66,9 +42,9 @@
                         </svg>
                         <span>Upload File Excel DRH</span>
                     </button>
-                    <a href="{{ route('pegawai.export') }}" class="block px-4 py-2 hover:bg-slate-50 text-slate-600">
+                    <!-- <a href="{{ route('pegawai.export') }}" class="block px-4 py-2 hover:bg-slate-50 text-slate-600">
                         Unduh Template Format DRH
-                    </a>
+                    </a> -->
                 </div>
             </div>
 
@@ -95,12 +71,8 @@
                 >
                     <a href="{{ route('pegawai.export', request()->query()) }}" class="block px-4 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-800">
                         <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        <span>Ekspor ke Excel / CSV</span>
+                        <span>Ekspor ke Excel (.xlsx)</span>
                     </a>
-                    <button @click="open = false; window.print()" class="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-800 cursor-pointer">
-                        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                        <span>Cetak Laporan (PDF)</span>
-                    </button>
                 </div>
             </div>
 
@@ -176,9 +148,9 @@
                     onchange="this.form.submit()"
                 >
                     <option value="">Semua Status</option>
-                    <option value="PNS" {{ request('status') === 'PNS' ? 'selected' : '' }}>PNS</option>
-                    <option value="PPPK" {{ request('status') === 'PPPK' ? 'selected' : '' }}>PPPK</option>
-                    <option value="PARUH WAKTU" {{ request('status') === 'PARUH WAKTU' ? 'selected' : '' }}>PPPK Paruh Waktu</option>
+                    @foreach($statusKepegawaian as $st)
+                        <option value="{{ $st }}" {{ request('status') === $st ? 'selected' : '' }}>{{ $st }}</option>
+                    @endforeach
                 </select>
             </div>
 
@@ -207,43 +179,102 @@
 
         <!-- Table Responsive Container -->
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs whitespace-nowrap">
-                <thead class="bg-slate-50/75 border-b border-slate-200/70 text-slate-500 uppercase tracking-wider font-semibold text-[11px]">
+            <table class="w-full text-left text-xs whitespace-nowrap divide-y divide-slate-200">
+                <thead class="bg-slate-50/90 text-slate-600 uppercase tracking-wider font-semibold text-[11px]">
                     <tr>
-                        <th class="py-3 px-4 w-12 text-center">No</th>
-                        <th class="py-3 px-4">Nama</th>
-                        <th class="py-3 px-4">NIP</th>
-                        <th class="py-3 px-4">Jabatan</th>
-                        <th class="py-3 px-4 text-center">Gol</th>
-                        <th class="py-3 px-4">Unit Kerja</th>
-                        <th class="py-3 px-4 text-center">Status</th>
-                        <th class="py-3 px-4 text-center">Usia</th>
-                        <th class="py-3 px-4">Pendidikan</th>
-                        <th class="py-3 px-4 text-center">Aksi</th>
+                        <th class="py-3 px-3 w-12 text-center">No</th>
+                        <th class="py-3 px-3.5 min-w-[200px]">Nama</th>
+                        <th class="py-3 px-3 min-w-[150px]">NIP</th>
+                        <th class="py-3 px-3 min-w-[140px]">NIK</th>
+                        <th class="py-3 px-3 min-w-[110px]">ID BKN</th>
+                        <th class="py-3 px-3 min-w-[100px]">Karpeg</th>
+                        <th class="py-3 px-3 text-center min-w-[60px]">JK</th>
+                        <th class="py-3 px-3 min-w-[100px]">Agama</th>
+                        <th class="py-3 px-3 text-center min-w-[70px]">Gol</th>
+                        <th class="py-3 px-3 min-w-[110px]">TMT Gol</th>
+                        <th class="py-3 px-3 min-w-[240px]">Jabatan</th>
+                        <th class="py-3 px-3 min-w-[110px]">TMT Jabatan</th>
+                        <th class="py-3 px-3 min-w-[220px]">Unit Kerja</th>
+                        <th class="py-3 px-3 min-w-[220px]">Unit Kantor</th>
+                        <th class="py-3 px-3 min-w-[220px]">Eselon I</th>
+                        <th class="py-3 px-3 text-center min-w-[100px]">Jenis</th>
+                        <th class="py-3 px-3 text-center min-w-[100px]">Status</th>
+                        <th class="py-3 px-3 text-center min-w-[70px]">Usia</th>
+                        <th class="py-3 px-3 min-w-[90px]">Tingkat</th>
+                        <th class="py-3 px-3 min-w-[200px]">Institusi</th>
+                        <th class="py-3 px-3 min-w-[200px]">Jurusan</th>
+                        <th class="py-3 px-3 min-w-[250px]">Alamat</th>
+                        <th class="py-3 px-3 min-w-[180px]">Email</th>
+                        <th class="py-3 px-3 min-w-[130px]">No HP</th>
+                        <th class="py-3 px-3 text-center min-w-[90px]">Status</th>
+                        <th class="py-3 px-3 text-center min-w-[110px] sticky right-0 bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.06)] z-10">Aksi</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100 text-slate-700">
+                <tbody class="divide-y divide-slate-100 text-slate-700 bg-white">
                     @forelse($pegawais as $index => $pegawai)
-                        <tr class="hover:bg-slate-50/80 transition duration-75">
-                            <td class="py-3.5 px-4 text-center text-slate-400 font-medium">
+                        <tr class="hover:bg-slate-50/80 transition duration-75 group">
+                            <!-- 1. No -->
+                            <td class="py-3.5 px-3 text-center text-slate-400 font-medium">
                                 {{ $pegawais->firstItem() + $index }}
                             </td>
-                            <td class="py-3.5 px-4 font-semibold text-slate-900">
+                            <!-- 2. Nama -->
+                            <td class="py-3.5 px-3.5 font-semibold text-slate-900">
                                 {{ $pegawai->nama }}
                             </td>
-                            <td class="py-3.5 px-4 text-slate-500 font-mono text-[11px]">
+                            <!-- 3. NIP -->
+                            <td class="py-3.5 px-3 text-slate-600 text-[11px]">
                                 {{ $pegawai->nip }}
                             </td>
-                            <td class="py-3.5 px-4 text-slate-700 max-w-xs truncate" title="{{ $pegawai->jabatan }}">
-                                {{ $pegawai->jabatan }}
+                            <!-- 4. NIK -->
+                            <td class="py-3.5 px-3 text-slate-600 text-[11px]">
+                                {{ $pegawai->nik ?: '-' }}
                             </td>
-                            <td class="py-3.5 px-4 text-center font-medium text-slate-600">
-                                {{ $pegawai->gol }}
+                            <!-- 5. ID BKN -->
+                            <td class="py-3.5 px-3 text-slate-600 text-[11px]">
+                                {{ $pegawai->id_bkn ?: '-' }}
                             </td>
-                            <td class="py-3.5 px-4 text-slate-600 max-w-xs truncate" title="{{ $pegawai->unit_kerja }}">
-                                {{ $pegawai->unit_kerja }}
+                            <!-- 6. Karpeg -->
+                            <td class="py-3.5 px-3 text-slate-600 text-[11px]">
+                                {{ $pegawai->karpeg ?: '-' }}
                             </td>
-                            <td class="py-3.5 px-4 text-center">
+                            <!-- 7. JK -->
+                            <td class="py-3.5 px-3 text-center font-medium text-slate-700">
+                                {{ $pegawai->jk ?: '-' }}
+                            </td>
+                            <!-- 8. Agama -->
+                            <td class="py-3.5 px-3 text-slate-700">
+                                {{ $pegawai->agama ?: '-' }}
+                            </td>
+                            <!-- 9. Gol -->
+                            <td class="py-3.5 px-3 text-center font-medium text-slate-700">
+                                {{ $pegawai->gol ?: '-' }}
+                            </td>
+                            <!-- 10. TMT Gol -->
+                            <td class="py-3.5 px-3 text-slate-600 text-[11px]">
+                                {{ $pegawai->tmt_gol ?: '-' }}
+                            </td>
+                            <!-- 11. Jabatan -->
+                            <td class="py-3.5 px-3 text-slate-800 max-w-xs truncate" title="{{ $pegawai->jabatan }}">
+                                {{ $pegawai->jabatan ?: '-' }}
+                            </td>
+                            <!-- 12. TMT Jabatan -->
+                            <td class="py-3.5 px-3 text-slate-600 text-[11px]">
+                                {{ $pegawai->tmt_jabatan ?: '-' }}
+                            </td>
+                            <!-- 13. Unit Kerja -->
+                            <td class="py-3.5 px-3 text-slate-700 max-w-xs truncate" title="{{ $pegawai->unit_kerja }}">
+                                {{ $pegawai->unit_kerja ?: '-' }}
+                            </td>
+                            <!-- 14. Unit Kantor -->
+                            <td class="py-3.5 px-3 text-slate-700 max-w-xs truncate" title="{{ $pegawai->unit_kantor }}">
+                                {{ $pegawai->unit_kantor ?: '-' }}
+                            </td>
+                            <!-- 15. Eselon I -->
+                            <td class="py-3.5 px-3 text-slate-700 max-w-xs truncate" title="{{ $pegawai->eselon_1 }}">
+                                {{ $pegawai->eselon_1 ?: '-' }}
+                            </td>
+                            <!-- 16. Jenis -->
+                            <td class="py-3.5 px-3 text-center">
                                 @if(str_contains(strtoupper($pegawai->status), 'PNS'))
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
                                         PNS
@@ -254,17 +285,58 @@
                                     </span>
                                 @else
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                                        PPPK
+                                        {{ $pegawai->status ?: 'PPPK' }}
                                     </span>
                                 @endif
                             </td>
-                            <td class="py-3.5 px-4 text-center font-medium text-slate-600">
-                                {{ $pegawai->usia }}
+                            <!-- 17. Status (Kepegawaian) -->
+                            <td class="py-3.5 px-3 text-center">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                                    {{ $pegawai->status_kepegawaian ?: '-' }}
+                                </span>
                             </td>
-                            <td class="py-3.5 px-4 text-slate-600 max-w-xs truncate" title="{{ $pegawai->pendidikan }}">
-                                {{ $pegawai->pendidikan }}
+                            <!-- 18. Usia -->
+                            <td class="py-3.5 px-3 text-center font-medium text-slate-700">
+                                {{ $pegawai->usia ?: '-' }}
                             </td>
-                            <td class="py-3.5 px-4 text-center">
+                            <!-- 19. Tingkat -->
+                            <td class="py-3.5 px-3 text-slate-700 font-medium">
+                                {{ $pegawai->tingkat_pendidikan ?: '-' }}
+                            </td>
+                            <!-- 20. Institusi -->
+                            <td class="py-3.5 px-3 text-slate-700 max-w-xs truncate" title="{{ $pegawai->institusi }}">
+                                {{ $pegawai->institusi ?: '-' }}
+                            </td>
+                            <!-- 21. Jurusan -->
+                            <td class="py-3.5 px-3 text-slate-700 max-w-xs truncate" title="{{ $pegawai->jurusan }}">
+                                {{ $pegawai->jurusan ?: '-' }}
+                            </td>
+                            <!-- 22. Alamat -->
+                            <td class="py-3.5 px-3 text-slate-600 max-w-sm truncate" title="{{ $pegawai->alamat }}">
+                                {{ $pegawai->alamat ?: '-' }}
+                            </td>
+                            <!-- 23. Email -->
+                            <td class="py-3.5 px-3 text-slate-600 text-[11px]">
+                                {{ $pegawai->email ?: '-' }}
+                            </td>
+                            <!-- 24. No HP -->
+                            <td class="py-3.5 px-3 text-slate-600 text-[11px]">
+                                {{ $pegawai->no_hp ?: '-' }}
+                            </td>
+                            <!-- 25. Status (Aktif) -->
+                            <td class="py-3.5 px-3 text-center">
+                                @if(strtolower($pegawai->status_aktif) === 'aktif')
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        Aktif
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                        {{ $pegawai->status_aktif ?: 'Nonaktif' }}
+                                    </span>
+                                @endif
+                            </td>
+                            <!-- 26. Aksi (Sticky Column) -->
+                            <td class="py-3.5 px-3 text-center sticky right-0 bg-white group-hover:bg-slate-50 transition shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.06)] z-10">
                                 <div class="inline-flex items-center gap-1.5">
                                     <!-- Detail Button -->
                                     <button 
@@ -307,7 +379,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="py-12 text-center text-slate-400">
+                            <td colspan="26" class="py-12 text-center text-slate-400">
                                 Tidak ditemukan data pegawai dengan kriteria filter tersebut.
                             </td>
                         </tr>
@@ -317,32 +389,11 @@
         </div>
 
         <!-- Table Pagination Footer -->
-        <div class="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
-            <span class="text-xs text-slate-500">
-                Halaman <span class="font-bold text-slate-800">{{ $pegawais->currentPage() }}</span> dari <span class="font-bold text-slate-800">{{ $pegawais->lastPage() }}</span>
-            </span>
-            <div class="flex items-center gap-2">
-                @if($pegawais->onFirstPage())
-                    <span class="px-4 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-400 opacity-60 cursor-not-allowed">
-                        Sebelumnya
-                    </span>
-                @else
-                    <a href="{{ $pegawais->previousPageUrl() }}" class="px-4 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
-                        Sebelumnya
-                    </a>
-                @endif
-
-                @if($pegawais->hasMorePages())
-                    <a href="{{ $pegawais->nextPageUrl() }}" class="px-4 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
-                        Berikutnya
-                    </a>
-                @else
-                    <span class="px-4 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-400 opacity-60 cursor-not-allowed">
-                        Berikutnya
-                    </span>
-                @endif
+        @if($pegawais->hasPages())
+            <div class="px-6 py-4 border-t border-slate-100 bg-slate-50/50">
+                {{ $pegawais->links() }}
             </div>
-        </div>
+        @endif
     </div>
 
     <!-- Modal 1: Detail Profil Pegawai -->
@@ -362,7 +413,7 @@
                     </div>
                     <div>
                         <h3 class="text-sm font-bold text-slate-900" x-text="selectedPegawai?.nama"></h3>
-                        <p class="text-xs text-slate-500 font-mono" x-text="selectedPegawai?.nip"></p>
+                        <p class="text-xs text-slate-500" x-text="selectedPegawai?.nip"></p>
                     </div>
                 </div>
                 <button @click="modalDetail = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
@@ -373,63 +424,125 @@
             </div>
 
             <div class="p-6 space-y-5 text-xs text-slate-700 max-h-[75vh] overflow-y-auto">
+                <!-- 1. Identitas Pegawai -->
                 <div>
-                    <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mb-3 text-[#0c6396]">Informasi Kepegawaian</h4>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mb-3 text-[#0c6396]">Identitas Pegawai</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-100">
                         <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Nama Lengkap</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.nama || '-'"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">NIP</span>
+                            <span class="text-slate-800" x-text="selectedPegawai?.nip || '-'"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">NIK</span>
+                            <span class="text-slate-800" x-text="selectedPegawai?.nik || '-'"></span>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">ID BKN</span>
+                            <span class="text-slate-800 break-all select-all font-sans text-xs" x-text="selectedPegawai?.id_bkn || '-'"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Karpeg</span>
+                            <span class="text-slate-800 font-semibold" x-text="selectedPegawai?.karpeg || '-'"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Jenis Kelamin (JK)</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.jk === 'L' ? 'Laki-Laki (L)' : (selectedPegawai?.jk === 'P' ? 'Perempuan (P)' : (selectedPegawai?.jk || '-'))"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Agama</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.agama || '-'"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Usia</span>
+                            <span class="font-semibold text-slate-800" x-text="(selectedPegawai?.usia || '-') + ' Tahun'"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Informasi Jabatan & Kepegawaian -->
+                <div>
+                    <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mb-3 text-[#0c6396]">Informasi Jabatan & Kepegawaian</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Pangkat / Golongan</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.gol || '-'"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">TMT Golongan</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.tmt_gol || '-'"></span>
+                        </div>
+                        <div class="sm:col-span-2 md:col-span-1">
                             <span class="text-slate-400 block text-[10px] uppercase font-semibold">Nama Jabatan</span>
                             <span class="font-semibold text-slate-800" x-text="selectedPegawai?.jabatan || '-'"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">TMT Jabatan</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.tmt_jabatan || '-'"></span>
                         </div>
                         <div>
                             <span class="text-slate-400 block text-[10px] uppercase font-semibold">Unit Kerja</span>
                             <span class="font-semibold text-slate-800" x-text="selectedPegawai?.unit_kerja || '-'"></span>
                         </div>
                         <div>
-                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Pangkat / Golongan</span>
-                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.gol || '-'"></span>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Unit Kantor</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.unit_kantor || '-'"></span>
                         </div>
                         <div>
-                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Status / Jenis</span>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Eselon I</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.eselon_1 || '-'"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Jenis (Status)</span>
                             <span class="font-semibold text-slate-800" x-text="selectedPegawai?.status || '-'"></span>
                         </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Status Kepegawaian</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.status_kepegawaian || '-'"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Status Aktif</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.status_aktif || '-'"></span>
+                        </div>
                     </div>
                 </div>
 
+                <!-- 3. Pendidikan -->
                 <div>
-                    <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mb-3 text-[#0c6396]">Biodata Diri & Pendidikan</h4>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mb-3 text-[#0c6396]">Pendidikan</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-100">
                         <div>
-                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">NIK</span>
-                            <span class="font-mono text-slate-800" x-text="selectedPegawai?.nik || '-'"></span>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Tingkat Pendidikan</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.tingkat_pendidikan || '-'"></span>
                         </div>
                         <div>
-                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Usia Saat Ini</span>
-                            <span class="font-semibold text-slate-800" x-text="(selectedPegawai?.usia || '-') + ' tahun'"></span>
-                        </div>
-                        <div>
-                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Jenjang Pendidikan</span>
-                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.pendidikan || '-'"></span>
-                        </div>
-                        <div>
-                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Institusi / Kampus</span>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Institusi / Universitas</span>
                             <span class="font-semibold text-slate-800" x-text="selectedPegawai?.institusi || '-'"></span>
                         </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Jurusan</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.jurusan || '-'"></span>
+                        </div>
                     </div>
                 </div>
 
+                <!-- 4. Kontak & Alamat -->
                 <div>
                     <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mb-3 text-[#0c6396]">Kontak & Alamat Domisili</h4>
                     <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-2">
                         <div class="flex items-center gap-2">
-                            <span class="text-slate-400 w-24 shrink-0 font-medium">Email:</span>
-                            <span class="text-slate-800 font-mono" x-text="selectedPegawai?.email || '-'"></span>
+                            <span class="text-slate-400 w-28 shrink-0 font-medium">Email Resmi:</span>
+                            <span class="text-slate-800" x-text="selectedPegawai?.email || '-'"></span>
                         </div>
                         <div class="flex items-center gap-2">
-                            <span class="text-slate-400 w-24 shrink-0 font-medium">No Handphone:</span>
-                            <span class="text-slate-800 font-mono" x-text="selectedPegawai?.no_hp || '-'"></span>
+                            <span class="text-slate-400 w-28 shrink-0 font-medium">No Handphone:</span>
+                            <span class="text-slate-800" x-text="selectedPegawai?.no_hp || '-'"></span>
                         </div>
                         <div class="flex items-start gap-2">
-                            <span class="text-slate-400 w-24 shrink-0 font-medium">Alamat:</span>
+                            <span class="text-slate-400 w-28 shrink-0 font-medium">Alamat:</span>
                             <span class="text-slate-800" x-text="selectedPegawai?.alamat || '-'"></span>
                         </div>
                     </div>
@@ -520,19 +633,66 @@
                         </div>
                         <div>
                             <label class="block font-semibold mb-1">NIP (18 Karakter) *</label>
-                            <input type="text" name="nip" x-model="formData.nip" required class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono">
+                            <input type="text" name="nip" x-model="formData.nip" required class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs">
                         </div>
                         <div>
                             <label class="block font-semibold mb-1">NIK (16 Digit)</label>
-                            <input type="text" name="nik" x-model="formData.nik" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono">
+                            <input type="text" name="nik" x-model="formData.nik" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs">
                         </div>
                         <div>
-                            <label class="block font-semibold mb-1">Pangkat / Golongan</label>
-                            <input type="text" name="gol" x-model="formData.gol" placeholder="Contoh: IV/c, III/a, atau IX" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs">
+                            <label class="block font-semibold mb-1">
+                                Pangkat / Golongan 
+                                <span class="text-[10px] text-slate-400 font-normal" x-text="formData.status && formData.status.includes('PPPK') ? '(PPPK / PPPK Paruh Waktu)' : '(PNS, TNI & Lainnya)'"></span>
+                            </label>
+                            
+                            <!-- Dropdown untuk PNS & Status Lainnya (TNI, POLRI, dll.) -->
+                            <div x-show="!formData.status || !formData.status.includes('PPPK')">
+                                <select 
+                                    name="gol" 
+                                    x-model="formData.gol" 
+                                    :disabled="formData.status && formData.status.includes('PPPK')"
+                                    class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white"
+                                >
+                                    <option value="">-- Pilih Pangkat / Golongan --</option>
+                                    @foreach($golonganPns as $gol)
+                                        <option value="{{ $gol }}">{{ $gol }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <!-- Dropdown untuk PPPK & PPPK Paruh Waktu -->
+                            <div x-show="formData.status && formData.status.includes('PPPK')">
+                                <select 
+                                    name="gol" 
+                                    x-model="formData.gol" 
+                                    :disabled="!formData.status || !formData.status.includes('PPPK')"
+                                    class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white"
+                                >
+                                    <option value="">-- Pilih Golongan PPPK --</option>
+                                    @foreach($golonganPppk as $gol)
+                                        <option value="{{ $gol }}">{{ $gol }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
                         </div>
                         <div class="sm:col-span-2">
                             <label class="block font-semibold mb-1">Nama Jabatan *</label>
-                            <input type="text" name="jabatan" x-model="formData.jabatan" required class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs">
+                            <select 
+                                name="jabatan" 
+                                x-model="formData.jabatan" 
+                                required 
+                                class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                            >
+                                <option value="">-- Pilih Nama Jabatan --</option>
+                                <option 
+                                    x-show="formData.jabatan && !@js($jabatans).includes(formData.jabatan)" 
+                                    :value="formData.jabatan" 
+                                    x-text="formData.jabatan"
+                                ></option>
+                                @foreach($jabatans as $jabatan)
+                                    <option value="{{ $jabatan }}">{{ $jabatan }}</option>
+                                @endforeach
+                            </select>
                         </div>
                         <div class="sm:col-span-2">
                             <label class="block font-semibold mb-1">Unit Kerja *</label>
@@ -544,10 +704,10 @@
                         </div>
                         <div>
                             <label class="block font-semibold mb-1">Status Kepegawaian *</label>
-                            <select name="status" x-model="formData.status" required class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white">
-                                <option value="PNS">PNS</option>
-                                <option value="PPPK">PPPK</option>
-                                <option value="PPPK PARUH WAKTU">PPPK PARUH WAKTU</option>
+                            <select name="status" x-model="formData.status" @change="handleStatusChange()" required class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white">
+                                @foreach($statusKepegawaian as $st)
+                                    <option value="{{ $st }}">{{ $st }}</option>
+                                @endforeach
                             </select>
                         </div>
                         <div>
@@ -557,12 +717,10 @@
                         <div>
                             <label class="block font-semibold mb-1">Jenjang Pendidikan</label>
                             <select name="tingkat_pendidikan" x-model="formData.tingkat_pendidikan" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white">
-                                <option value="S-3">S-3</option>
-                                <option value="S-2">S-2</option>
-                                <option value="S-1">S-1</option>
-                                <option value="D-IV">D-IV</option>
-                                <option value="D-III">D-III</option>
-                                <option value="SLTA">SLTA / SMA</option>
+                                <option value="">-- Pilih Jenjang --</option>
+                                @foreach($jenjangPendidikan as $jp)
+                                    <option value="{{ $jp }}">{{ $jp }}</option>
+                                @endforeach
                             </select>
                         </div>
                         <div>
@@ -680,6 +838,21 @@ function pegawaiApp() {
                 alamat: item.alamat || ''
             };
             this.modalForm = true;
+        },
+
+        handleStatusChange() {
+            const pnsGols = @js($golonganPns);
+            const pppkGols = @js($golonganPppk);
+
+            if (this.formData.status && this.formData.status.includes('PPPK')) {
+                if (!pppkGols.includes(this.formData.gol)) {
+                    this.formData.gol = '';
+                }
+            } else {
+                if (!pnsGols.includes(this.formData.gol)) {
+                    this.formData.gol = '';
+                }
+            }
         },
 
         confirmDelete(id, nama) {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use App\Models\Pegawai;
 use App\Models\UnitKerja;
 
@@ -10,6 +11,10 @@ class DashboardController extends Controller
 {
     public function index()
     {
+        if (Auth::check() && Auth::user()->isPegawai()) {
+            return redirect()->route('portal.dashboard');
+        }
+
         $totalPegawai = Pegawai::count();
         $totalPns = Pegawai::where('status', 'like', '%PNS%')->count();
         $totalPppk = Pegawai::where('status', 'like', '%PPPK%')->count();

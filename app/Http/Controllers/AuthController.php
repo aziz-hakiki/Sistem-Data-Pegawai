@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use App\Models\User;
 
 class AuthController extends Controller
@@ -11,6 +12,9 @@ class AuthController extends Controller
     public function showLogin()
     {
         if (Auth::check()) {
+            if (Auth::user()->isPegawai()) {
+                return redirect()->route('portal.dashboard');
+            }
             return redirect()->route('dashboard');
         }
         return view('auth.login');
@@ -18,29 +22,55 @@ class AuthController extends Controller
 
     public function login(Request $request)
     {
-        $credentials = $request->validate([
-            'email' => 'required|email',
+        $loginInput = $request->input('login') ?? $request->input('email');
+        $request->merge(['login' => $loginInput]);
+
+        $request->validate([
+            'login' => 'required|string',
             'password' => 'required|string',
+        ], [
+            'login.required' => 'NIP atau Email wajib diisi.',
+            'password.required' => 'Password wajib diisi.',
         ]);
 
+        $login = trim($loginInput);
+        $cleanLogin = str_replace([' ', '-', '.'], '', $login);
+        $password = $request->input('password');
         $remember = $request->boolean('remember');
 
-        if (Auth::attempt($credentials, $remember)) {
-            $request->session()->regenerate();
+        // Cari akun pengguna berdasarkan NIP (dengan atau tanpa spasi) atau Email
+        $user = User::where(function ($q) use ($login, $cleanLogin) {
+            $q->where('email', $login)
+              ->orWhere('nip', $login)
+              ->orWhereRaw("REPLACE(REPLACE(nip, ' ', ''), '-', '') = ?", [$cleanLogin]);
+        })->first();
 
-            /** @var User $user */
-            $user = Auth::user();
-            $user->update([
-                'last_login_at' => now(),
-            ]);
-
-            return redirect()->intended(route('dashboard'))
-                ->with('success', 'Selamat datang kembali, ' . $user->name);
+        if (!$user || !Hash::check($password, $user->password)) {
+            return back()->withErrors([
+                'login' => 'NIP/Email atau password yang Anda masukkan tidak sesuai.',
+            ])->onlyInput('login');
         }
 
-        return back()->withErrors([
-            'email' => 'Email atau password yang Anda masukkan tidak sesuai.',
-        ])->onlyInput('email');
+        if ($user->status !== 'aktif') {
+            return back()->withErrors([
+                'login' => 'Akun Anda sedang dinonaktifkan. Silakan hubungi Administrator.',
+            ])->onlyInput('login');
+        }
+
+        Auth::login($user, $remember);
+        $request->session()->regenerate();
+
+        $user->update([
+            'last_login_at' => now(),
+        ]);
+
+        if ($user->isPegawai()) {
+            return redirect()->intended(route('portal.dashboard'))
+                ->with('success', 'Selamat datang di SIMPEG, ' . $user->name);
+        }
+
+        return redirect()->intended(route('dashboard'))
+            ->with('success', 'Selamat datang kembali, ' . $user->name);
     }
 
     public function logout(Request $request)

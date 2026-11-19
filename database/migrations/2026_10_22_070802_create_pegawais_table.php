@@ -32,14 +32,12 @@ return new class extends Migration
             $table->string('status_kepegawaian', 50)->default('AKTIF');
             $table->integer('usia')->default(0)->index();
             $table->string('tingkat_pendidikan', 50)->nullable();
-            $table->string('pendidikan')->nullable();
             $table->string('institusi')->nullable();
             $table->string('jurusan')->nullable();
             $table->text('alamat')->nullable();
             $table->string('email')->nullable();
             $table->string('no_hp', 50)->nullable();
             $table->string('status_aktif', 50)->default('Aktif');
-            $table->string('foto')->nullable();
             $table->timestamps();
         });
     }

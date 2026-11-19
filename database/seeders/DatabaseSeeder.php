@@ -16,6 +16,11 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->call([
+            MasterDataSeeder::class,
+            DynamicTableSeeder::class,
+        ]);
+
         // 1. Seed Default Users
         $users = [
             [
@@ -125,8 +130,6 @@ class DatabaseSeeder extends Seeder
                         $noHp = trim($rowData['X'] ?? '');
                         $statusAktif = trim($rowData['Y'] ?? 'Aktif');
 
-                        $fullPendidikan = $tingkatPendidikan . ($jurusan ? ' - ' . $jurusan : '');
-
                         Pegawai::updateOrCreate(
                             ['nip' => $nip],
                             [
@@ -148,7 +151,6 @@ class DatabaseSeeder extends Seeder
                                 'status_kepegawaian' => $statusPegawai,
                                 'usia' => $usia,
                                 'tingkat_pendidikan' => $tingkatPendidikan,
-                                'pendidikan' => $fullPendidikan,
                                 'institusi' => $institusi,
                                 'jurusan' => $jurusan,
                                 'alamat' => $alamat,

@@ -5,8 +5,13 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Pegawai;
 use App\Models\UnitKerja;
+use App\Models\MasterData;
 use ZipArchive;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use OpenSpout\Writer\XLSX\Writer;
+use OpenSpout\Writer\XLSX\Options;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\Style;
 
 class PegawaiController extends Controller
 {
@@ -29,10 +34,82 @@ class PegawaiController extends Controller
         // Also fetch all filtered as lightweight array for Alpine instant interaction if needed
         $allPegawai = (clone $query)->get();
 
+        // 1. Data Golongan dari Master Data
+        $golonganPns = MasterData::where('kategori', 'golongan')
+            ->where('kode', 'PNS')
+            ->orderBy('urutan', 'asc')
+            ->pluck('nama')
+            ->toArray();
+        if (empty($golonganPns)) {
+            $golonganPns = [
+                'IV/e', 'IV/d', 'IV/c', 'IV/b', 'IV/a',
+                'III/d', 'III/c', 'III/b', 'III/a',
+                'II/d', 'II/c', 'II/b', 'II/a',
+                'I/d', 'I/c', 'I/b', 'I/a'
+            ];
+        }
+
+        $golonganPppk = MasterData::where('kategori', 'golongan')
+            ->where('kode', 'PPPK')
+            ->orderBy('urutan', 'asc')
+            ->pluck('nama')
+            ->toArray();
+        if (empty($golonganPppk)) {
+            $golonganPppk = [
+                'XVII', 'XVI', 'XV', 'XIV', 'XIII', 'XII', 'XI', 'X',
+                'IX', 'VIII', 'VII', 'VI', 'V', 'IV', 'III', 'II', 'I'
+            ];
+        }
+
+        $golonganByStatus = MasterData::where('kategori', 'golongan')
+            ->orderBy('urutan', 'asc')
+            ->get(['nama', 'kode'])
+            ->groupBy('kode')
+            ->map(fn($group) => $group->pluck('nama')->toArray())
+            ->toArray();
+
+        // 2. Data Jabatan dari Master Data + DB fallback
+        $masterJabatans = MasterData::where('kategori', 'jabatan')
+            ->orderBy('nama', 'asc')
+            ->pluck('nama')
+            ->toArray();
+
+        $dbJabatans = Pegawai::whereNotNull('jabatan')
+            ->where('jabatan', '!=', '')
+            ->distinct()
+            ->pluck('jabatan')
+            ->toArray();
+
+        $jabatans = collect(array_unique(array_merge($masterJabatans, $dbJabatans)))->sort()->values();
+
+        // 3. Data Status Kepegawaian dari Master Data
+        $statusKepegawaian = MasterData::where('kategori', 'status_kepegawaian')
+            ->orderBy('urutan', 'asc')
+            ->pluck('nama')
+            ->toArray();
+        if (empty($statusKepegawaian)) {
+            $statusKepegawaian = ['PNS', 'PPPK', 'PPPK PARUH WAKTU'];
+        }
+
+        // 4. Data Jenjang Pendidikan dari Master Data
+        $jenjangPendidikan = MasterData::where('kategori', 'jenjang_pendidikan')
+            ->orderBy('urutan', 'asc')
+            ->pluck('nama')
+            ->toArray();
+        if (empty($jenjangPendidikan)) {
+            $jenjangPendidikan = ['S-3', 'S-2', 'S-1', 'D-IV', 'D-III', 'SLTA'];
+        }
+
         return view('pegawai.index', [
             'pegawais' => $pegawais,
             'totalFiltered' => $totalFiltered,
             'unitKerjas' => $unitKerjas,
+            'jabatans' => $jabatans,
+            'golonganPns' => $golonganPns,
+            'golonganPppk' => $golonganPppk,
+            'golonganByStatus' => $golonganByStatus,
+            'statusKepegawaian' => $statusKepegawaian,
+            'jenjangPendidikan' => $jenjangPendidikan,
             'filters' => $filters,
             'allPegawai' => $allPegawai,
         ]);
@@ -60,7 +137,6 @@ class PegawaiController extends Controller
         // Cari atau buat UnitKerja jika belum terdaftar
         $unit = UnitKerja::firstOrCreate(['nama_unit' => $validated['unit_kerja']]);
         $validated['unit_kerja_id'] = $unit->id;
-        $validated['pendidikan'] = ($validated['tingkat_pendidikan'] ?? '') . ($validated['jurusan'] ? ' - ' . $validated['jurusan'] : '');
 
         Pegawai::create($validated);
 
@@ -91,7 +167,6 @@ class PegawaiController extends Controller
 
         $unit = UnitKerja::firstOrCreate(['nama_unit' => $validated['unit_kerja']]);
         $validated['unit_kerja_id'] = $unit->id;
-        $validated['pendidikan'] = ($validated['tingkat_pendidikan'] ?? '') . ($validated['jurusan'] ? ' - ' . $validated['jurusan'] : '');
 
         $pegawai->update($validated);
 
@@ -202,7 +277,6 @@ class PegawaiController extends Controller
                             'status_kepegawaian' => $statusPegawai,
                             'usia' => $usia,
                             'tingkat_pendidikan' => $tingkatPendidikan,
-                            'pendidikan' => $tingkatPendidikan . ($jurusan ? ' - ' . $jurusan : ''),
                             'institusi' => $institusi,
                             'jurusan' => $jurusan,
                             'alamat' => $alamat,
@@ -225,9 +299,9 @@ class PegawaiController extends Controller
     }
 
     /**
-     * Fitur Ekspor Data Pegawai ke file CSV / Excel kompatibel
+     * Fitur Ekspor Data Pegawai sesuai format resmi DRH Excel PPSDMAP
      */
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request): BinaryFileResponse
     {
         $filters = [
             'search' => $request->query('search'),
@@ -238,60 +312,152 @@ class PegawaiController extends Controller
         ];
 
         $pegawais = Pegawai::filter($filters)->orderBy('id', 'asc')->get();
-        $fileName = 'Data_Pegawai_PPSDMAP_' . date('Ymd_His') . '.csv';
+        $fileName = 'DRH_ALL_Pusat_Pengembangan_Sumber_Daya_Manusia_Aparatur_Perhubungan_' . date('Ymd_His') . '.xlsx';
+        $tempFile = tempnam(sys_get_temp_dir(), 'pegawai_export_') . '.xlsx';
+
+        $templateFile = base_path('assets/DRH_ALL_Pusat Pengembangan Sumber Daya Manusia Aparatur Perhubungan_20261021.xlsx');
+
+        if (file_exists($templateFile) && copy($templateFile, $tempFile)) {
+            $zip = new ZipArchive();
+            if ($zip->open($tempFile) === true) {
+                $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+
+                // Update tanggal cetak di cell N1
+                $bulanIndo = [
+                    1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
+                    7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
+                ];
+                $tanggalCetak = 'Tanggal : ' . date('j') . ' ' . ($bulanIndo[(int)date('n')] ?? date('F')) . ' ' . date('Y');
+                $sheetXml = preg_replace(
+                    '/<c r="N1"[^>]*>.*?<\/c>/',
+                    '<c r="N1" s="13" t="inlineStr"><is><t>' . htmlspecialchars($tanggalCetak, ENT_XML1, 'UTF-8') . '</t></is></c>',
+                    $sheetXml
+                );
+
+                $posRow10 = strpos($sheetXml, '<row r="10"');
+                $posEndSheet = strpos($sheetXml, '</sheetData>');
+
+                if ($posRow10 !== false && $posEndSheet !== false) {
+                    $headerPart = substr($sheetXml, 0, $posRow10);
+                    $footerPart = substr($sheetXml, $posEndSheet);
+
+                    $makeCell = function ($col, $row, $val, $style, $isNumber = false) {
+                        $cellRef = $col . $row;
+                        if ($val === null || $val === '') {
+                            return '<c r="' . $cellRef . '" s="' . $style . '"/>';
+                        }
+                        if ($isNumber && is_numeric($val)) {
+                            return '<c r="' . $cellRef . '" s="' . $style . '"><v>' . $val . '</v></c>';
+                        }
+                        return '<c r="' . $cellRef . '" s="' . $style . '" t="inlineStr"><is><t>' . htmlspecialchars((string)$val, ENT_XML1, 'UTF-8') . '</t></is></c>';
+                    };
+
+                    $rowsXml = '';
+                    $rowIdx = 10;
+
+                    foreach ($pegawais as $idx => $p) {
+                        $r = $rowIdx++;
+                        $nikVal = $p->nik ? "'" . ltrim($p->nik, "'") : '';
+
+                        $row = '<row r="' . $r . '" spans="1:25" ht="36" x14ac:dyDescent="0.25">';
+                        $row .= $makeCell('A', $r, $idx + 1, 23, true);
+                        $row .= $makeCell('B', $r, $p->nama, 25);
+                        $row .= $makeCell('C', $r, $p->nip, 25);
+                        $row .= $makeCell('D', $r, $nikVal, 23);
+                        $row .= $makeCell('E', $r, $p->id_bkn, 23);
+                        $row .= $makeCell('F', $r, $p->karpeg, 23);
+                        $row .= $makeCell('G', $r, $p->jk, 23);
+                        $row .= $makeCell('H', $r, $p->agama, 23);
+                        $row .= $makeCell('I', $r, $p->gol, 23);
+                        $row .= $makeCell('J', $r, $p->tmt_gol, 26);
+                        $row .= $makeCell('K', $r, $p->jabatan, 25);
+                        $row .= $makeCell('L', $r, $p->tmt_jabatan, 23);
+                        $row .= $makeCell('M', $r, $p->unit_kerja, 25);
+                        $row .= $makeCell('N', $r, $p->unit_kantor ?: $p->unit_kerja, 27);
+                        $row .= $makeCell('O', $r, $p->eselon_1 ?: 'Badan Pengembangan Sumber Daya Manusia Perhubungan', 27);
+                        $row .= $makeCell('P', $r, $p->status, 23);
+                        $row .= $makeCell('Q', $r, $p->status_kepegawaian ?: 'AKTIF', 23);
+                        $row .= $makeCell('R', $r, $p->usia, 23, true);
+                        $row .= $makeCell('S', $r, $p->tingkat_pendidikan, 27);
+                        $row .= $makeCell('T', $r, $p->institusi, 27);
+                        $row .= $makeCell('U', $r, $p->jurusan, 27);
+                        $row .= $makeCell('V', $r, $p->alamat, 27);
+                        $row .= $makeCell('W', $r, $p->email, 27);
+                        $row .= $makeCell('X', $r, $p->no_hp, 27);
+                        $row .= $makeCell('Y', $r, $p->status_aktif ?: 'Aktif', 43);
+                        $row .= '</row>';
+
+                        $rowsXml .= $row;
+                    }
+
+                    $newSheetXml = $headerPart . $rowsXml . $footerPart;
+                    $lastRow = max(10, $rowIdx - 1);
+                    $newSheetXml = preg_replace('/<dimension ref="[^"]*"/', '<dimension ref="A1:Y' . $lastRow . '"', $newSheetXml);
+
+                    $zip->addFromString('xl/worksheets/sheet1.xml', $newSheetXml);
+                }
+                $zip->close();
+
+                return response()->download($tempFile, $fileName, [
+                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                ])->deleteFileAfterSend(true);
+            }
+        }
+
+        // Fallback generator menggunakan OpenSpout jika template tidak tersedia
+        $options = new Options();
+        $writer = new Writer($options);
+        $writer->openToFile($tempFile);
+
+        $headerStyle = (new Style())
+            ->setFontBold()
+            ->setFontSize(11)
+            ->setBackgroundColor('0E578C')
+            ->setFontColor('FFFFFF');
 
         $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => "attachment; filename=\"{$fileName}\"",
-            'Pragma' => 'no-cache',
-            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
-            'Expires' => '0',
+            'No', 'Nama', 'NIP', 'NIK', 'ID BKN', 'Karpeg', 'Jenis Kelamin', 'Agama',
+            'Golongan', 'TMT Golongan', 'Nama Jabatan', 'TMT Jabatan', 'Unit Kerja',
+            'Unit Kantor', 'Eselon I', 'Jenis Pegawai', 'Status Kepegawaian', 'Usia',
+            'Pendidikan', 'Institusi', 'Jurusan', 'Alamat', 'Email', 'No HP', 'Status'
         ];
 
-        $callback = function () use ($pegawais) {
-            $handle = fopen('php://output', 'w');
-            // Menambahkan BOM UTF-8 agar karakter bahasa Indonesia terbuka rapi di Microsoft Excel
-            fputs($handle, "\xEF\xBB\xBF");
+        $writer->addRow(Row::fromValues($headers, $headerStyle));
 
-            // Header Kolom
-            fputcsv($handle, [
-                'No', 'Nama', 'NIP', 'NIK', 'ID BKN', 'Karpeg', 'Jenis Kelamin', 'Agama',
-                'Golongan', 'TMT Golongan', 'Nama Jabatan', 'TMT Jabatan', 'Unit Kerja',
-                'Jenis Pegawai', 'Status Kepegawaian', 'Usia', 'Pendidikan', 'Institusi',
-                'Jurusan', 'Alamat', 'Email', 'No HP', 'Status'
-            ]);
+        foreach ($pegawais as $idx => $p) {
+            $writer->addRow(Row::fromValues([
+                $idx + 1,
+                (string) $p->nama,
+                (string) $p->nip,
+                (string) $p->nik,
+                (string) $p->id_bkn,
+                (string) $p->karpeg,
+                (string) $p->jk,
+                (string) $p->agama,
+                (string) $p->gol,
+                (string) $p->tmt_gol,
+                (string) $p->jabatan,
+                (string) $p->tmt_jabatan,
+                (string) $p->unit_kerja,
+                (string) ($p->unit_kantor ?: $p->unit_kerja),
+                (string) ($p->eselon_1 ?: 'Badan Pengembangan Sumber Daya Manusia Perhubungan'),
+                (string) $p->status,
+                (string) ($p->status_kepegawaian ?: 'AKTIF'),
+                $p->usia ? (int) $p->usia : '',
+                (string) $p->tingkat_pendidikan,
+                (string) $p->institusi,
+                (string) $p->jurusan,
+                (string) $p->alamat,
+                (string) $p->email,
+                (string) $p->no_hp,
+                (string) ($p->status_aktif ?: 'Aktif'),
+            ]));
+        }
 
-            foreach ($pegawais as $idx => $p) {
-                fputcsv($handle, [
-                    $idx + 1,
-                    $p->nama,
-                    "'" . $p->nip,
-                    "'" . $p->nik,
-                    $p->id_bkn,
-                    $p->karpeg,
-                    $p->jk,
-                    $p->agama,
-                    $p->gol,
-                    $p->tmt_gol,
-                    $p->jabatan,
-                    $p->tmt_jabatan,
-                    $p->unit_kerja,
-                    $p->status,
-                    $p->status_kepegawaian,
-                    $p->usia,
-                    $p->tingkat_pendidikan,
-                    $p->institusi,
-                    $p->jurusan,
-                    $p->alamat,
-                    $p->email,
-                    "'" . $p->no_hp,
-                    $p->status_aktif
-                ]);
-            }
+        $writer->close();
 
-            fclose($handle);
-        };
-
-        return response()->stream($callback, 200, $headers);
+        return response()->download($tempFile, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
     }
 }

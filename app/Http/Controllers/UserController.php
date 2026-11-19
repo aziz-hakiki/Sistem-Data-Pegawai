@@ -10,7 +10,9 @@ class UserController extends Controller
 {
     public function index()
     {
-        $users = User::orderBy('id', 'asc')->get();
+        // Hanya tampilkan akun pengguna pengelola sistem (Super Admin, Admin, Operator, Viewer)
+        // Akun pegawai dikelola secara terpusat di menu "Akun Pegawai"
+        $users = User::where('role', '!=', 'pegawai')->orderBy('id', 'asc')->get();
         return view('pengguna.index', compact('users'));
     }
 
@@ -35,6 +37,10 @@ class UserController extends Controller
     public function update(Request $request, $id)
     {
         $user = User::findOrFail($id);
+
+        if ($user->role === 'pegawai') {
+            return back()->with('error', 'Akun pegawai hanya dapat diubah melalui menu Akun Pegawai.');
+        }
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -61,6 +67,10 @@ class UserController extends Controller
         $user = User::findOrFail($id);
         if ($user->id === auth()->id()) {
             return back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
+        }
+
+        if ($user->role === 'pegawai') {
+            return back()->with('error', 'Akun pegawai hanya dapat dikelola atau dihapus melalui menu Akun Pegawai.');
         }
 
         $nama = $user->name;

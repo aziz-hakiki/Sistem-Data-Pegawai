@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Builder;
 
 class Pegawai extends Model
@@ -31,15 +32,37 @@ class Pegawai extends Model
         'status_kepegawaian',
         'usia',
         'tingkat_pendidikan',
-        'pendidikan',
         'institusi',
         'jurusan',
         'alamat',
         'email',
         'no_hp',
         'status_aktif',
-        'foto',
     ];
+
+    protected $appends = [
+        'pendidikan',
+        'jenis',
+    ];
+
+    /**
+     * Accessor dinamis untuk jenis (alias dari status PNS/PPPK)
+     */
+    public function getJenisAttribute(): ?string
+    {
+        return $this->status;
+    }
+
+    /**
+     * Accessor dinamis untuk pendidikan (kombinasi tingkat pendidikan dan jurusan)
+     */
+    public function getPendidikanAttribute(): string
+    {
+        if (!empty($this->tingkat_pendidikan) && !empty($this->jurusan)) {
+            return "{$this->tingkat_pendidikan} - {$this->jurusan}";
+        }
+        return (string) ($this->tingkat_pendidikan ?: ($this->jurusan ?: '-'));
+    }
 
     public function unitKerjaRelasi(): BelongsTo
     {
@@ -96,5 +119,21 @@ class Pegawai extends Model
     public function scopePensiunSegera(Builder $query): Builder
     {
         return $query->where('usia', '>=', 53);
+    }
+
+    /**
+     * Relasi ke akun user pegawai
+     */
+    public function user(): HasOne
+    {
+        return $this->hasOne(User::class, 'pegawai_id');
+    }
+
+    /**
+     * Relasi ke pengajuan dokumen dinamis
+     */
+    public function dynamicTableRows(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DynamicTableRow::class, 'pegawai_id');
     }
 }

@@ -4,31 +4,7 @@
 <div class="space-y-6 max-w-7xl mx-auto" x-data="userManager()">
     
     <!-- Flash Messages -->
-    @if(session('success'))
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                </svg>
-                <span>{{ session('success') }}</span>
-            </div>
-            <button onclick="this.parentElement.remove()" class="text-emerald-500 hover:text-emerald-700 text-base">&times;</button>
-        </div>
-    @endif
-
-    @if(session('error'))
-        <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <circle cx="12" cy="12" r="10" stroke-width="2"/>
-                    <line x1="12" y1="8" x2="12" y2="12" stroke-width="2"/>
-                    <line x1="12" y1="16" x2="12.01" y2="16" stroke-width="2"/>
-                </svg>
-                <span>{{ session('error') }}</span>
-            </div>
-            <button onclick="this.parentElement.remove()" class="text-rose-500 hover:text-rose-700 text-base">&times;</button>
-        </div>
-    @endif
+    @include('partials.alerts')
 
     <!-- Header Title & Action Buttons -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -106,7 +82,7 @@
                                 @endif
                             </td>
                             <td class="py-3.5 px-4 text-slate-500">
-                                {{ $user->last_login_at ? $user->last_login_at->translatedFormat('d M Y, H:i') . ' WIB' : 'Belum pernah' }}
+                                {{ $user->last_login_at ? $user->last_login_at->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB' : 'Belum pernah' }}
                             </td>
                             <td class="py-3.5 px-4 text-center">
                                 <div class="inline-flex items-center gap-2">
@@ -173,8 +149,6 @@
                         <select name="role" x-model="formData.role" required class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white">
                             <option value="superadmin">Super Admin (Akses Penuh)</option>
                             <option value="admin">Admin Kepegawaian</option>
-                            <option value="operator">Operator Data</option>
-                            <option value="viewer">Viewer Eksekutif (Read Only)</option>
                         </select>
                     </div>
                     <div x-show="formMethod === 'PUT'">

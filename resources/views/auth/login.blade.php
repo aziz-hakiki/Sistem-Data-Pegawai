@@ -4,7 +4,7 @@
 <div class="w-full max-w-md flex flex-col items-center">
     <!-- Logo PPSDMAP -->
     <div class="mb-6 flex justify-center">
-        <img src="{{ asset('images/logo-ppsdmap.png') }}" alt="Logo PPSDMAP" class="h-28 w-auto object-contain drop-shadow-sm transition-transform duration-300 hover:scale-105">
+        <img src="{{ asset('images/logo-ppsdmap.png') }}" alt="Logo PPSDMAP" style="height: 150px; width: auto;" class="object-contain drop-shadow-sm transition-transform duration-300 hover:scale-105">
     </div>
 
     <!-- Login Card -->
@@ -15,32 +15,70 @@
         </div>
 
         @if(session('error'))
-            <div class="mb-5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-                <svg class="w-4 h-4 shrink-0 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <circle cx="12" cy="12" r="10" stroke-width="2"/>
-                    <line x1="12" y1="8" x2="12" y2="12" stroke-width="2" stroke-linecap="round"/>
-                    <line x1="12" y1="16" x2="12.01" y2="16" stroke-width="2" stroke-linecap="round"/>
-                </svg>
-                <span>{{ session('error') }}</span>
+            <div 
+                x-data="{ show: true }" 
+                x-show="show" 
+                x-init="setTimeout(() => show = false, 4000)" 
+                x-transition:leave="transition ease-in duration-300"
+                x-transition:leave-start="opacity-100 transform translate-y-0"
+                x-transition:leave-end="opacity-0 transform -translate-y-2"
+                class="mb-5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between"
+            >
+                <div class="flex items-center gap-2">
+                    <svg class="w-4 h-4 shrink-0 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10" stroke-width="2"/>
+                        <line x1="12" y1="8" x2="12" y2="12" stroke-width="2" stroke-linecap="round"/>
+                        <line x1="12" y1="16" x2="12.01" y2="16" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <span>{{ session('error') }}</span>
+                </div>
+                <button @click="show = false" type="button" class="text-rose-500 hover:text-rose-700 text-base leading-none cursor-pointer">&times;</button>
+            </div>
+        @endif
+
+        @if(session('info'))
+            <div 
+                x-data="{ show: true }" 
+                x-show="show" 
+                x-init="setTimeout(() => show = false, 4000)" 
+                x-transition:leave="transition ease-in duration-300"
+                x-transition:leave-start="opacity-100 transform translate-y-0"
+                x-transition:leave-end="opacity-0 transform -translate-y-2"
+                class="mb-5 p-3 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 text-xs flex items-center justify-between"
+            >
+                <div class="flex items-center gap-2">
+                    <svg class="w-4 h-4 shrink-0 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10" stroke-width="2"/>
+                        <line x1="12" y1="16" x2="12" y2="12" stroke-width="2" stroke-linecap="round"/>
+                        <line x1="12" y1="8" x2="12.01" y2="8" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <span>{{ session('info') }}</span>
+                </div>
+                <button @click="show = false" type="button" class="text-sky-500 hover:text-sky-700 text-base leading-none cursor-pointer">&times;</button>
             </div>
         @endif
 
         <form action="{{ route('login.post') }}" method="POST" class="space-y-5">
             @csrf
             
-            <!-- Email Field -->
+            <!-- Login Field (NIP / Email) -->
             <div>
-                <label for="email" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">Email</label>
-                <input 
-                    type="email" 
-                    id="email" 
-                    name="email" 
-                    value="{{ old('email', 'admin@kemenhub.go.id') }}" 
-                    required 
-                    autocomplete="email"
-                    class="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-slate-400 focus:ring-3 focus:ring-slate-100 transition placeholder:text-slate-400"
-                    placeholder="nama@kemenhub.go.id"
-                >
+                <label for="login" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">NIP / Email</label>
+                <div class="relative">
+                    <input 
+                        type="text" 
+                        id="login" 
+                        name="login" 
+                        value="{{ old('login', old('email')) }}"
+                        required 
+                        autocomplete="username"
+                        placeholder="Masukkan NIP atau Email..."
+                        class="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-slate-400 focus:ring-3 focus:ring-slate-100 transition placeholder:text-slate-400"
+                    >
+                </div>
+                @error('login')
+                    <p class="mt-1.5 text-xs text-rose-600">{{ $message }}</p>
+                @enderror
                 @error('email')
                     <p class="mt-1.5 text-xs text-rose-600">{{ $message }}</p>
                 @enderror
@@ -54,7 +92,6 @@
                         :type="show ? 'text' : 'password'" 
                         id="password" 
                         name="password" 
-                        value="password"
                         required 
                         autocomplete="current-password"
                         class="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-slate-400 focus:ring-3 focus:ring-slate-100 transition placeholder:text-slate-400"

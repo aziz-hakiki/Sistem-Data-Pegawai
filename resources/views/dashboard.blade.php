@@ -4,21 +4,14 @@
 <div class="space-y-6 max-w-7xl mx-auto">
     
     <!-- Flash Messages -->
-    @if(session('success'))
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                </svg>
-                <span>{{ session('success') }}</span>
-            </div>
-            <button onclick="this.parentElement.remove()" class="text-emerald-500 hover:text-emerald-700">&times;</button>
-        </div>
-    @endif
+    @include('partials.alerts')
 
     <!-- Page Title -->
     <div class="flex items-center justify-between">
-        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Dashboard</h1>
+        <div class="flex flex-col">
+            <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Dashboard</h1>
+        <p class="text-xs text-slate-500 font-medium">Ringkasan statistik Sistem Data Pegawai PPSDMAP</p>
+        </div>
         <div class="text-xs text-slate-400">
             Pembaruan Terakhir: <span class="font-medium text-slate-600">{{ date('d M Y') }}</span>
         </div>
