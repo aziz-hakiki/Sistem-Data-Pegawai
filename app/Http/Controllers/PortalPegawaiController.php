@@ -53,6 +53,9 @@ class PortalPegawaiController extends Controller
             if ($request->filled('pegawai_id')) {
                 $targetPegawai = Pegawai::find($request->pegawai_id) ?: $targetPegawai;
             }
+            if (!$targetPegawai && $allPegawais->isNotEmpty()) {
+                $targetPegawai = $allPegawais->first();
+            }
         }
 
         // Ambil data baris dokumen untuk SEMUA tabel dinamis milik user/pegawai yang sedang aktif
@@ -81,7 +84,19 @@ class PortalPegawaiController extends Controller
 
         $rowsByTable = $rowsQuery->latest()->get()->groupBy('dynamic_table_id');
 
-        return view('portal.dokumen', compact('user', 'pegawai', 'tables', 'rowsByTable', 'allPegawais', 'targetPegawai'));
+        // Tentukan tabel mana yang sedang dipilih di Card Kiri (Master-Detail)
+        $selectedTableId = $request->input('tabel_id') ?: $request->input('edit_tabel_id');
+        $selectedTable = $tables->firstWhere('id', $selectedTableId) ?: $tables->first();
+
+        return view('portal.dokumen', compact(
+            'user', 
+            'pegawai', 
+            'tables', 
+            'rowsByTable', 
+            'allPegawais', 
+            'targetPegawai',
+            'selectedTable'
+        ));
     }
 
     /**
@@ -96,15 +111,23 @@ class PortalPegawaiController extends Controller
         $user = Auth::user();
         $pegawai = $user->pegawai ?: Pegawai::where('nip', $user->nip)->first();
 
+        if ($user->isAdmin() && $request->filled('target_pegawai_id')) {
+            $pegawai = Pegawai::find($request->target_pegawai_id) ?: $pegawai;
+        }
+
         $tableId = $request->input('dynamic_table_id');
         $table = DynamicTable::with('columns')->findOrFail($tableId);
 
         // Ambil data baris dokumen sebelumnya jika ada
         $existingRow = DynamicTableRow::where('dynamic_table_id', $table->id)
             ->where(function ($q) use ($user, $pegawai) {
-                $q->where('user_id', $user->id);
                 if ($pegawai) {
-                    $q->orWhere('pegawai_id', $pegawai->id);
+                    $q->where('pegawai_id', $pegawai->id);
+                    if ($pegawai->user) {
+                        $q->orWhere('user_id', $pegawai->user->id);
+                    }
+                } else {
+                    $q->where('user_id', $user->id);
                 }
             })
             ->latest()
@@ -198,14 +221,19 @@ class PortalPegawaiController extends Controller
         } else {
             DynamicTableRow::create([
                 'dynamic_table_id' => $table->id,
-                'user_id' => $user->id,
+                'user_id' => $pegawai && $pegawai->user ? $pegawai->user->id : $user->id,
                 'pegawai_id' => $pegawai ? $pegawai->id : null,
                 'values' => $values,
                 'status' => 'menunggu',
             ]);
         }
 
-        return redirect()->route('portal.dokumen')
+        $redirectParams = ['tabel_id' => $table->id];
+        if ($user->isAdmin() && $pegawai) {
+            $redirectParams['pegawai_id'] = $pegawai->id;
+        }
+
+        return redirect()->route('portal.dokumen', $redirectParams)
             ->with('success', 'Dokumen "' . $table->nama . '" berhasil disimpan dan diunggah.');
     }
 
