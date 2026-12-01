@@ -9,8 +9,8 @@
     <!-- Header Judul -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Verifikasi Dokumen Pegawai</h1>
-            <p class="text-xs text-slate-500 mt-1">Pilih pegawai untuk meninjau, menyetujui, atau menolak berkas dokumen yang diunggah.</p>
+            <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Dokumen Pegawai</h1>
+            <p class="text-xs text-slate-500 mt-1">Pilih pegawai untuk melihat berkas dokumen yang diunggah.</p>
         </div>
     </div>
 
@@ -169,8 +169,7 @@
                         <th class="py-3 px-4 w-12 text-center">No</th>
                         <th class="py-3 px-4 min-w-[240px]">Pegawai</th>
                         <th class="py-3 px-4 min-w-[200px]">Jabatan & Unit Kerja</th>
-                        <!-- <th class="py-3 px-4 text-center min-w-[130px]">Status Akun</th> -->
-                        <th class="py-3 px-4 text-center min-w-[180px]">Status Berkas Dokumen</th>
+                        <th class="py-3 px-4 text-center min-w-[180px]">Dokumen Terunggah</th>
                         <th class="py-3 px-4 text-center min-w-[160px]">Aksi</th>
                     </tr>
                 </thead>
@@ -237,30 +236,15 @@
                                 @endif
                             </td> -->
 
-                            <!-- Status Berkas Dokumen -->
+                            <!-- Dokumen Terunggah -->
                             <td class="py-3.5 px-4 text-center align-middle">
                                 @if($pegawai->total_dokumen_count > 0)
-                                    <div class="flex flex-col items-center gap-1">
-                                        <div class="flex items-center justify-center gap-1.5 flex-wrap">
-                                            @if($pegawai->menunggu_count > 0)
-                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 shadow-2xs">
-                                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                                                    <span>{{ $pegawai->menunggu_count }} Menunggu</span>
-                                                </span>
-                                            @endif
-                                            @if($pegawai->terverifikasi_count > 0)
-                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
-                                                    <span>{{ $pegawai->terverifikasi_count }} Disetujui</span>
-                                                </span>
-                                            @endif
-                                            @if($pegawai->ditolak_count > 0)
-                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
-                                                    <span>{{ $pegawai->ditolak_count }} Ditolak</span>
-                                                </span>
-                                            @endif
-                                        </div>
-                                        <span class="text-[10px] text-slate-400">Total: {{ $pegawai->total_dokumen_count }} dokumen</span>
-                                    </div>
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                                        <svg class="w-3.5 h-3.5 text-[#0e578c]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                        </svg>
+                                        <span>{{ $pegawai->total_dokumen_count }} Berkas</span>
+                                    </span>
                                 @else
                                     <span class="text-slate-400 text-[11px] italic">Belum ada dokumen</span>
                                 @endif
@@ -270,18 +254,13 @@
                             <td class="py-3.5 px-4 text-center align-middle">
                                 <a 
                                     href="{{ route('verifikasi-dokumen.show', $pegawai->id) }}" 
-                                    class="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl font-semibold text-xs transition duration-150 shadow-2xs cursor-pointer {{ $pegawai->menunggu_count > 0 ? 'bg-[#0e578c] hover:bg-[#0b4670] text-white hover:shadow-xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}"
+                                    class="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl font-semibold text-xs transition duration-150 shadow-2xs cursor-pointer bg-[#0e578c] hover:bg-[#0b4670] text-white hover:shadow-xs"
                                     title="Lihat berkas dokumen milik {{ $pegawai->nama }}"
                                 >
                                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                     </svg>
                                     <span>Lihat Dokumen</span>
-                                    <!-- @if($pegawai->menunggu_count > 0)
-                                        <span class="inline-flex items-center justify-center w-5 h-5 text-[10px] font-bold text-[#0e578c] bg-white rounded-full">
-                                            {{ $pegawai->menunggu_count }}
-                                        </span>
-                                    @endif -->
                                 </a>
                             </td>
                         </tr>

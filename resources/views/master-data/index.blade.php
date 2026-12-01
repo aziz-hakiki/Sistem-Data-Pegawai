@@ -10,7 +10,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Data Master</h1>
-            <p class="text-xs text-slate-500 mt-1">Kelola daftar pilihan dropdown formulir pegawai (Pangkat/Golongan, Jabatan, Unit Kerja, Status, dan Pendidikan)</p>
+            <p class="text-xs text-slate-500 mt-1">Kelola daftar pilihan dropdown formulir pegawai</p>
         </div>
 
         <button 

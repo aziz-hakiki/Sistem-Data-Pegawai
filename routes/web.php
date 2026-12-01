@@ -53,6 +53,7 @@ Route::prefix('tabel-user')->name('tabel-user.')->group(function () {
 Route::prefix('verifikasi-dokumen')->name('verifikasi-dokumen.')->group(function () {
     Route::get('/', [VerifikasiDokumenController::class, 'index'])->name('index');
     Route::get('/pegawai/{id}', [VerifikasiDokumenController::class, 'show'])->name('show');
+    Route::put('/pegawai/{pegawaiId}', [VerifikasiDokumenController::class, 'update'])->name('update');
     Route::post('/{id}/status', [VerifikasiDokumenController::class, 'updateStatus'])->name('update-status');
     Route::delete('/{id}', [VerifikasiDokumenController::class, 'destroy'])->name('destroy');
 });

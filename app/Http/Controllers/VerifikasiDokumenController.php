@@ -2,16 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DynamicTable;
+use App\Models\DynamicTableColumn;
+use App\Models\DynamicTableRow;
+use App\Models\Pegawai;
+use App\Services\DynamicDocumentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
-use App\Models\DynamicTableRow;
-use App\Models\DynamicTable;
-use App\Models\Pegawai;
 
 class VerifikasiDokumenController extends Controller
 {
+    public function __construct(
+        private readonly DynamicDocumentService $documentService
+    ) {}
+
     /**
      * Tampilkan Halaman Utama Verifikasi Dokumen (Daftar Pegawai)
      */
@@ -114,58 +119,59 @@ class VerifikasiDokumenController extends Controller
 
         $pegawai = Pegawai::with('user')->findOrFail($id);
 
-        // Ambil daftar tabel dinamis untuk filter
-        $tables = DynamicTable::orderBy('urutan', 'asc')->get();
+        // Ambil seluruh tabel dinamis yang aktif
+        $tables = DynamicTable::with(['columns' => function ($q) {
+            $q->orderBy('urutan', 'asc');
+        }])->where('is_active', true)->orderBy('urutan', 'asc')->get();
 
-        // Query baris dokumen hanya milik pegawai tersebut
-        $query = DynamicTableRow::with([
-            'table.columns' => function ($q) {
-                $q->orderBy('urutan', 'asc');
-            },
-            'user'
-        ])->where(function ($q) use ($pegawai) {
-            $q->where('pegawai_id', $pegawai->id);
-            if ($pegawai->user) {
-                $q->orWhere('user_id', $pegawai->user->id);
-            }
-        });
-
-        // Filter Tabel
-        if ($request->filled('tabel_id')) {
-            $query->where('dynamic_table_id', $request->tabel_id);
-        }
-
-        // Filter Status Verifikasi
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
-        // Pencarian Nama Tabel Dokumen
-        if ($request->filled('q')) {
-            $search = trim($request->q);
-            $query->whereHas('table', function ($qt) use ($search) {
-                $qt->where('nama', 'like', "%{$search}%");
+        // Ambil data baris dokumen untuk SEMUA tabel dinamis milik pegawai ini
+        $tableIds = $tables->pluck('id');
+        $rowsQuery = DynamicTableRow::whereIn('dynamic_table_id', $tableIds)
+            ->where(function ($q) use ($pegawai) {
+                $q->where('pegawai_id', $pegawai->id);
+                if ($pegawai->user) {
+                    $q->orWhere('user_id', $pegawai->user->id);
+                }
             });
+
+        $rowsByTableRaw = $rowsQuery->latest()->get()->groupBy('dynamic_table_id');
+        $rowsByTable = collect();
+        foreach ($tables as $t) {
+            $rowsByTable->put($t->id, $this->documentService->sortRowsByConfiguredOrder($t, $rowsByTableRaw->get($t->id) ?? collect()));
         }
 
-        // Statistik dokumen khusus pegawai ini
-        $baseQuery = DynamicTableRow::where(function ($q) use ($pegawai) {
-            $q->where('pegawai_id', $pegawai->id);
-            if ($pegawai->user) {
-                $q->orWhere('user_id', $pegawai->user->id);
-            }
-        });
+        $viewData = $this->documentService->buildViewData($tables, $rowsByTable);
+        $totalFilesCount = $viewData['totalFilesCount'];
+        $tablePayloads = $viewData['tablePayloads'];
+        $maxFileMb = DynamicTableColumn::MAX_FILE_SIZE_MB;
 
-        $stats = [
-            'total' => (clone $baseQuery)->count(),
-            'menunggu' => (clone $baseQuery)->where('status', 'menunggu')->count(),
-            'terverifikasi' => (clone $baseQuery)->where('status', 'terverifikasi')->count(),
-            'ditolak' => (clone $baseQuery)->where('status', 'ditolak')->count(),
-        ];
+        return view('verifikasi-dokumen.show', compact(
+            'pegawai',
+            'tables',
+            'rowsByTable',
+            'totalFilesCount',
+            'tablePayloads',
+            'maxFileMb'
+        ));
+    }
 
-        $rows = $query->latest()->paginate(10)->withQueryString();
+    /**
+     * Perbarui atau Tambah Data & Berkas Dokumen Pegawai oleh Admin (per Nama Dokumen)
+     */
+    public function update(Request $request, $pegawaiId)
+    {
+        if (!Auth::check() || !Auth::user()->isAdmin()) {
+            abort(403, 'Akses tidak diizinkan. Menu ini khusus Administrator.');
+        }
 
-        return view('verifikasi-dokumen.show', compact('pegawai', 'rows', 'tables', 'stats'));
+        $pegawai = Pegawai::with('user')->findOrFail($pegawaiId);
+        $table = DynamicTable::with(['columns' => fn($q) => $q->orderBy('urutan', 'asc')])
+            ->findOrFail($request->input('dynamic_table_id'));
+
+        $this->documentService->upsertDocumentRow($request, $table, $pegawai, Auth::user(), true);
+
+        return redirect()->route('verifikasi-dokumen.show', $pegawai->id)
+            ->with('success', "Dokumen \"{$table->nama}\" berhasil diperbarui.");
     }
 
     /**
@@ -208,15 +214,7 @@ class VerifikasiDokumenController extends Controller
         }
 
         $row = DynamicTableRow::findOrFail($id);
-
-        if (is_array($row->values)) {
-            foreach ($row->values as $val) {
-                if (is_array($val) && !empty($val['file_path'])) {
-                    Storage::disk('public')->delete($val['file_path']);
-                }
-            }
-        }
-
+        $row->deleteStoredFiles();
         $row->delete();
 
         return back()->with('success', 'Dokumen berhasil dihapus.');

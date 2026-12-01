@@ -1,7 +1,7 @@
 @extends('layouts.app', ['title' => 'Profil Saya'])
 
 @section('content')
-<div class="space-y-6 max-w-6xl mx-auto">
+<div class="space-y-6 max-w-7xl mx-auto">
 
     <!-- Flash Messages (Sukses / Error) -->
     @include('partials.alerts')

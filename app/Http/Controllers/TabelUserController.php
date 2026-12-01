@@ -2,17 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DynamicTable;
+use App\Models\DynamicTableColumn;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use App\Models\DynamicTable;
-use App\Models\DynamicTableColumn;
-use App\Models\DynamicTableRow;
+use Illuminate\Validation\ValidationException;
 
 class TabelUserController extends Controller
 {
     /**
-     * Tampilkan konfigurasi tabel user dinamis
+     * Tampilkan konfigurasi tabel user dinamis (Nama Tabel + Daftar Nama Dokumen).
      */
     public function index(Request $request)
     {
@@ -24,27 +24,26 @@ class TabelUserController extends Controller
 
         $selectedTable = null;
         if ($request->filled('tabel_id')) {
-            $selectedTable = $tables->firstWhere('id', (int)$request->tabel_id);
+            $selectedTable = $tables->firstWhere('id', (int) $request->tabel_id);
         }
 
         if (!$selectedTable && $tables->isNotEmpty()) {
             $selectedTable = $tables->first();
         }
 
-        $columnTypes = [
-            'dropdown' => 'Dropdown',
-            'teks' => 'Teks',
-            'teks_panjang' => 'Teks panjang',
-            'tanggal' => 'Tanggal',
-            'upload_file' => 'Upload file',
-            'angka' => 'Angka',
-        ];
+        $selectedDocumentNames = $selectedTable ? $selectedTable->getDocumentNames() : [];
+        $maxFileMb = DynamicTableColumn::MAX_FILE_SIZE_MB;
 
-        return view('tabel-user.index', compact('tables', 'selectedTable', 'columnTypes'));
+        return view('tabel-user.index', compact(
+            'tables',
+            'selectedTable',
+            'selectedDocumentNames',
+            'maxFileMb'
+        ));
     }
 
     /**
-     * Buat tabel dinamis baru
+     * Buat tabel dinamis baru dengan nama tabel dan kolom statik bawaan.
      */
     public function store(Request $request)
     {
@@ -55,27 +54,25 @@ class TabelUserController extends Controller
         $request->validate([
             'nama' => 'required|string|max:100',
             'deskripsi' => 'nullable|string|max:255',
+            'documents' => 'nullable|array',
+            'documents.*' => 'nullable|string|max:150',
         ], [
             'nama.required' => 'Nama tabel wajib diisi.',
+            'documents.*.max' => 'Nama dokumen maksimal 150 karakter.',
         ]);
 
+        $docNames = DynamicTableColumn::normalizeOptions($request->input('documents', []));
         $maxUrutan = DynamicTable::max('urutan') ?? 0;
 
-        $table = DB::transaction(function () use ($request, $maxUrutan) {
+        $table = DB::transaction(function () use ($request, $maxUrutan, $docNames) {
             $table = DynamicTable::create([
-                'nama' => $request->nama,
+                'nama' => trim((string) $request->nama),
                 'deskripsi' => $request->deskripsi,
                 'is_active' => true,
                 'urutan' => $maxUrutan + 1,
             ]);
 
-            // Tambahkan kolom default awal
-            $table->columns()->create([
-                'nama_kolom' => 'Keterangan',
-                'tipe' => 'teks',
-                'is_wajib' => false,
-                'urutan' => 1,
-            ]);
+            $table->syncCanonicalColumns($docNames);
 
             return $table;
         });
@@ -85,7 +82,7 @@ class TabelUserController extends Controller
     }
 
     /**
-     * Simpan perubahan tabel dan daftar kolom
+     * Simpan perubahan nama tabel dan daftar nama dokumen (kolom Deskripsi & File tetap statik).
      */
     public function update(Request $request, $id)
     {
@@ -93,68 +90,51 @@ class TabelUserController extends Controller
             return redirect()->route('portal.dashboard');
         }
 
-        $table = DynamicTable::findOrFail($id);
+        $table = DynamicTable::with('columns')->findOrFail($id);
 
         $request->validate([
             'nama' => 'required|string|max:100',
             'deskripsi' => 'nullable|string|max:255',
             'is_active' => 'nullable|boolean',
-            'columns' => 'required|array|min:1',
-            'columns.*.nama_kolom' => 'required|string|max:100',
-            'columns.*.tipe' => 'required|string',
-            'columns.*.is_wajib' => 'nullable',
-            'columns.*.opsi' => 'nullable|string|max:1000',
+            'documents' => 'required|array|min:1',
+            'documents.*.nama' => 'required|string|max:150',
+            'documents.*.old_nama' => 'nullable|string|max:150',
         ], [
             'nama.required' => 'Nama tabel tidak boleh kosong.',
-            'columns.required' => 'Minimal harus memiliki 1 kolom.',
-            'columns.*.nama_kolom.required' => 'Nama kolom tidak boleh kosong.',
+            'documents.required' => 'Minimal harus memiliki 1 nama dokumen.',
+            'documents.min' => 'Minimal harus memiliki 1 nama dokumen.',
+            'documents.*.nama.required' => 'Nama dokumen tidak boleh kosong.',
+            'documents.*.nama.max' => 'Nama dokumen maksimal 150 karakter.',
         ]);
 
-        $oldColumns = $table->columns()->get()->keyBy('id');
+        $rawNames = [];
+        $renameMap = [];
+        foreach ($request->input('documents', []) as $docItem) {
+            $newName = trim((string) ($docItem['nama'] ?? ''));
+            $oldName = trim((string) ($docItem['old_nama'] ?? ''));
+            if ($newName !== '') {
+                $rawNames[] = $newName;
+                if ($oldName !== '' && $oldName !== $newName) {
+                    $renameMap[$oldName] = $newName;
+                }
+            }
+        }
 
-        DB::transaction(function () use ($table, $request, $oldColumns) {
-            // Update info tabel
+        $docNames = DynamicTableColumn::normalizeOptions($rawNames);
+        if (empty($docNames)) {
+            throw ValidationException::withMessages([
+                'documents' => ['Minimal harus memiliki 1 nama dokumen yang valid.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($table, $request, $docNames, $renameMap) {
             $table->update([
-                'nama' => $request->nama,
+                'nama' => trim((string) $request->nama),
                 'deskripsi' => $request->deskripsi,
                 'is_active' => $request->boolean('is_active'),
             ]);
 
-            // Sync kolom
-            $keepColumnIds = [];
-            $order = 1;
-
-            foreach ($request->columns as $colData) {
-                $isWajib = !empty($colData['is_wajib']) && ($colData['is_wajib'] == '1' || $colData['is_wajib'] === true || $colData['is_wajib'] === 'true');
-
-                $opsiValue = isset($colData['opsi']) && trim($colData['opsi']) !== '' ? trim($colData['opsi']) : null;
-
-                if (!empty($colData['id']) && $existingCol = $table->columns()->find($colData['id'])) {
-                    $existingCol->update([
-                        'nama_kolom' => $colData['nama_kolom'],
-                        'tipe' => $colData['tipe'],
-                        'is_wajib' => $isWajib,
-                        'urutan' => $order++,
-                        'opsi' => $opsiValue,
-                    ]);
-                    $keepColumnIds[] = $existingCol->id;
-                } else {
-                    $newCol = $table->columns()->create([
-                        'nama_kolom' => $colData['nama_kolom'],
-                        'tipe' => $colData['tipe'],
-                        'is_wajib' => $isWajib,
-                        'urutan' => $order++,
-                        'opsi' => $opsiValue,
-                    ]);
-                    $keepColumnIds[] = $newCol->id;
-                }
-            }
-
-            // Hapus kolom yang dibuang admin
-            $table->columns()->whereNotIn('id', $keepColumnIds)->delete();
-
-            // Sinkronisasi dan sanitasi nilai dokumen lama dengan kolom baru
-            $this->syncRowValuesAfterColumnChanges($table, $oldColumns, $request->columns);
+            $table->syncCanonicalColumns($docNames, $renameMap);
         });
 
         return redirect()->route('tabel-user.index', ['tabel_id' => $table->id])
@@ -162,137 +142,7 @@ class TabelUserController extends Controller
     }
 
     /**
-     * Sinkronisasi data baris dokumen ketika kolom diubah/ditukar/dihapus
-     */
-    protected function syncRowValuesAfterColumnChanges(DynamicTable $table, $oldColumns, array $requestColumns)
-    {
-        $rows = DynamicTableRow::where('dynamic_table_id', $table->id)->get();
-        if ($rows->isEmpty()) {
-            return;
-        }
-
-        // Mapping kolom baru berdasarkan ID yang dikirim
-        $newColsById = [];
-        foreach ($requestColumns as $nc) {
-            if (!empty($nc['id'])) {
-                $newColsById[$nc['id']] = $nc;
-            }
-        }
-
-        // Deteksi perubahan tipe per kolom lama
-        $typeChanges = [];
-        foreach ($oldColumns as $oldId => $oldCol) {
-            if (isset($newColsById[$oldId])) {
-                $newTipe = $newColsById[$oldId]['tipe'];
-                if ($oldCol->tipe !== $newTipe) {
-                    $typeChanges[$oldId] = [
-                        'old' => $oldCol->tipe,
-                        'new' => $newTipe,
-                    ];
-                }
-            }
-        }
-
-        // Deteksi jika ada pasangan kolom yang bertukar tipe/posisi
-        $swappedPairs = [];
-        $handledSwaps = [];
-        foreach ($typeChanges as $idX => $changeX) {
-            if (in_array($idX, $handledSwaps)) continue;
-            foreach ($typeChanges as $idY => $changeY) {
-                if ($idX === $idY || in_array($idY, $handledSwaps)) continue;
-                if ($changeX['old'] === $changeY['new'] && $changeX['new'] === $changeY['old']) {
-                    $swappedPairs[$idX] = $idY;
-                    $swappedPairs[$idY] = $idX;
-                    $handledSwaps[] = $idX;
-                    $handledSwaps[] = $idY;
-                    break;
-                }
-            }
-        }
-
-        // Kolom final yang tersimpan setelah update
-        $finalColumns = $table->columns()->get()->keyBy('id');
-
-        foreach ($rows as $row) {
-            $values = $row->values ?? [];
-            $newValues = [];
-
-            // 1. Terapkan pertukaran nilai jika ada kolom yang bertukar posisi/tipe
-            $processedSwaps = [];
-            foreach ($swappedPairs as $fromId => $toId) {
-                if (isset($processedSwaps[$fromId])) continue;
-                $valFrom = $values[$fromId] ?? null;
-                $valTo = $values[$toId] ?? null;
-                $values[$fromId] = $valTo;
-                $values[$toId] = $valFrom;
-                $processedSwaps[$fromId] = true;
-                $processedSwaps[$toId] = true;
-            }
-
-            // 2. Validasi & bersihkan nilai agar selalu sinkron dengan tipe kolom terbaru
-            foreach ($finalColumns as $colId => $col) {
-                $val = $values[$colId] ?? null;
-
-                if ($val === null) {
-                    $newValues[$colId] = null;
-                    continue;
-                }
-
-                switch ($col->tipe) {
-                    case 'upload_file':
-                        // Harus berupa array berisi file_path
-                        if (is_array($val) && !empty($val['file_path'])) {
-                            $newValues[$colId] = $val;
-                        } else {
-                            $newValues[$colId] = null;
-                        }
-                        break;
-
-                    case 'tanggal':
-                        if (is_array($val)) {
-                            $newValues[$colId] = null;
-                        } elseif (is_string($val) && strtotime($val) !== false) {
-                            $newValues[$colId] = date('Y-m-d', strtotime($val));
-                        } else {
-                            $newValues[$colId] = null;
-                        }
-                        break;
-
-                    case 'angka':
-                        if (is_array($val)) {
-                            $newValues[$colId] = null;
-                        } elseif (is_numeric($val)) {
-                            $newValues[$colId] = $val;
-                        } else {
-                            $newValues[$colId] = null;
-                        }
-                        break;
-
-                    case 'dropdown':
-                        if (is_array($val)) {
-                            $newValues[$colId] = null;
-                        } else {
-                            $newValues[$colId] = (string)$val;
-                        }
-                        break;
-
-                    default: // teks, teks_panjang
-                        if (is_array($val)) {
-                            $newValues[$colId] = $val['original_name'] ?? null;
-                        } else {
-                            $newValues[$colId] = (string)$val;
-                        }
-                        break;
-                }
-            }
-
-            $row->values = $newValues;
-            $row->save();
-        }
-    }
-
-    /**
-     * Hapus tabel dinamis
+     * Hapus tabel dinamis beserta berkas fisik barisnya.
      */
     public function destroy($id)
     {
@@ -302,10 +152,14 @@ class TabelUserController extends Controller
 
         $table = DynamicTable::findOrFail($id);
         $nama = $table->nama;
+
+        foreach ($table->rows()->get() as $row) {
+            $row->deleteStoredFiles();
+        }
+
         $table->delete();
 
         return redirect()->route('tabel-user.index')
             ->with('success', 'Tabel "' . $nama . '" berhasil dihapus.');
     }
 }
-

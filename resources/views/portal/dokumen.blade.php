@@ -1,50 +1,26 @@
 @extends('layouts.app')
 
-@section('title', 'Dokumen Pegawai')
+@section('title', 'Dokumen')
 
 @section('content')
-<div class="space-y-6">
+<div 
+    x-data="portalDokumenManager(@js($tablePayloads), {{ $tables->first() ? $tables->first()->id : 'null' }}, '{{ rtrim(asset('storage'), '/') }}', {{ $maxFileMb }})" 
+    class="space-y-6 max-w-7xl mx-auto"
+>
 
     <!-- Header Halaman -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-            <h1 class="text-2xl font-bold text-slate-800 tracking-tight">Dokumen Pegawai</h1>
-            <p class="text-sm text-slate-500 mt-1">
-                Kelola dan lengkapi berkas kepegawaian Anda secara terstruktur.
-            </p>
-        </div>
-
-        @if(Auth::user()->isAdmin() && $allPegawais->isNotEmpty())
-            <!-- Filter Pegawai Khusus Admin -->
-            <div class="flex items-center gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200/90 shadow-2xs">
-                <label for="filter_pegawai" class="text-xs font-semibold text-slate-600 shrink-0">Pegawai:</label>
-                <select 
-                    id="filter_pegawai"
-                    onchange="window.location.href = this.value" 
-                    class="text-xs font-medium rounded-lg border-0 bg-transparent text-slate-800 focus:ring-0 cursor-pointer pr-8"
-                >
-                    @foreach($allPegawais as $p)
-                        <option 
-                            value="{{ route('portal.dokumen', array_filter(['pegawai_id' => $p->id, 'tabel_id' => $selectedTable?->id])) }}" 
-                            {{ ($targetPegawai && $targetPegawai->id == $p->id) ? 'selected' : '' }}
-                        >
-                            {{ $p->nama }} ({{ $p->nip }})
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-        @endif
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Dokumen</h1>
+        <p class="text-sm text-slate-500 mt-1">Dokumen kepegawaian Anda yang diatur oleh admin.</p>
     </div>
 
-    <!-- Alert Notifikasi Flash -->
+    <!-- Alert Flash Sukses / Error -->
     @if(session('success'))
         <div 
             x-data="{ show: true }" 
             x-show="show" 
             x-init="setTimeout(() => show = false, 4000)" 
             x-transition:leave="transition ease-in duration-300"
-            x-transition:leave-start="opacity-100 transform translate-y-0"
-            x-transition:leave-end="opacity-0 transform -translate-y-2"
             class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm flex items-center justify-between shadow-2xs"
             role="alert"
         >
@@ -54,12 +30,7 @@
                 </svg>
                 <span class="font-medium">{{ session('success') }}</span>
             </div>
-            <button 
-                type="button" 
-                @click="show = false" 
-                class="text-emerald-500 hover:text-emerald-700 text-xs cursor-pointer p-1"
-                title="Tutup"
-            >✕</button>
+            <button type="button" @click="show = false" class="text-emerald-500 hover:text-emerald-700 text-xs cursor-pointer p-1">✕</button>
         </div>
     @endif
 
@@ -82,529 +53,559 @@
                     @endforeach
                 @endif
             </div>
-            <button 
-                type="button" 
-                @click="show = false" 
-                class="text-rose-500 hover:text-rose-700 text-xs cursor-pointer p-1"
-                title="Tutup"
-            >✕</button>
+            <button type="button" @click="show = false" class="text-rose-500 hover:text-rose-700 text-xs cursor-pointer p-1">✕</button>
         </div>
     @endif
 
-    <!-- Main Grid: 2 Card (Card Kiri: Daftar Dokumen, Card Kanan: Detail & Form) -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- Bilah Kontrol (Pencarian & Tombol + Tambah) -->
+    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <!-- Input Cari Dokumen -->
+        <div class="relative flex-1">
+            <input 
+                type="text" 
+                x-model="search"
+                placeholder="Cari nama tabel, nama dokumen, deskripsi, atau berkas..." 
+                class="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent transition shadow-2xs h-10"
+            >
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <button 
+                type="button" 
+                x-show="search" 
+                @click="search = ''" 
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                title="Hapus pencarian"
+            >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
 
-        <!-- ========================================== -->
-        <!-- CARD KIRI (lg:col-span-4): Daftar Dokumen -->
-        <!-- ========================================== -->
-        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 sm:p-5">
-            <!-- Header Card Kiri -->
-            <div class="mb-3.5 pb-3 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                        <svg class="w-4 h-4 text-[#0e578c]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                        </svg>
-                        <span>Daftar Dokumen</span>
-                    </h2>
-                    <p class="text-[11px] text-slate-400 mt-0.5">Kelengkapan berkas pegawai</p>
-                </div>
-                <span class="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
-                    {{ $tables->count() }} Tabel
-                </span>
+        <!-- Tombol + Tambah -->
+        <button 
+            type="button" 
+            @click="openTambahModal()"
+            @if($tables->isEmpty()) disabled @endif
+            class="h-10 px-5 bg-[#0e578c] hover:bg-[#0b4670] disabled:bg-slate-300 text-white text-xs font-semibold rounded-xl shadow-xs hover:shadow transition duration-150 inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+        >
+            <span class="text-base font-bold leading-none">+</span>
+            <span>Tambah</span>
+        </button>
+    </div>
+
+    <!-- Tabel Data Dokumen Pegawai -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900">Daftar Berkas Dokumen</h2>
+                <p class="text-[11px] text-slate-400 mt-0.5">Masing-masing nama dokumen memiliki deskripsi dan berkas (maks. {{ $maxFileMb }} MB) tersendiri.</p>
             </div>
+            <span class="text-xs text-slate-500 font-medium">Total: {{ $tables->count() }} Tabel ({{ $totalFilesCount }} Berkas)</span>
+        </div>
 
-            <!-- List Kategori Dokumen / Tabel -->
-            <div class="space-y-1.5">
-                @forelse($tables as $tIndex => $tbl)
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs whitespace-nowrap">
+                <thead class="bg-slate-50/75 border-b border-slate-200/70 text-slate-500 uppercase tracking-wider font-semibold text-[11px]">
+                    <tr>
+                        <th class="py-3.5 px-4 w-12 text-center">No</th>
+                        <th class="py-3.5 px-4 min-w-[180px]">Kategori / Tabel</th>
+                        <th class="py-3.5 px-4 min-w-[180px]">Nama Dokumen</th>
+                        <th class="py-3.5 px-4 min-w-[250px]">Deskripsi</th>
+                        <th class="py-3.5 px-4 min-w-[260px]">Berkas Dokumen</th>
+                        <th class="py-3.5 px-4 text-center w-24">Aksi</th>
+                    </tr>
+                </thead>
+
+                @forelse($tables as $tableIdx => $table)
                     @php
-                        $tblRow = $rowsByTable->get($tbl->id)?->first();
-                        $isSelected = $selectedTable && $selectedTable->id === $tbl->id;
-
-                        // Evaluasi status pengisian tabel ini
-                        $statusKey = 'belum';
-                        if ($tblRow && !empty($tblRow->values) && is_array($tblRow->values)) {
-                            $hasVal = false;
-                            foreach ($tblRow->values as $v) {
-                                if ($v !== null && $v !== '' && (!is_array($v) || !empty($v['file_path']))) {
-                                    $hasVal = true;
-                                    break;
-                                }
-                            }
-                            if ($hasVal) {
-                                $statusKey = $tblRow->status ?? 'menunggu';
-                            }
-                        }
+                        $tableRows = $rowsByTable->get($table->id) ?? collect();
+                        $namaCol = $table->getNamaDokumenColumn();
+                        $deskripsiCol = $table->getDeskripsiColumn();
+                        $fileCol = $table->getFileColumn();
+                        $docOptionsCount = count($table->getDocumentNames());
+                        $rowCount = $tableRows->count();
                     @endphp
 
-                    <a 
-                        href="{{ route('portal.dokumen', array_filter(['tabel_id' => $tbl->id, 'pegawai_id' => ($targetPegawai && Auth::user()->isAdmin() ? $targetPegawai->id : null)])) }}"
-                        class="group flex items-center justify-between p-3 rounded-xl text-xs transition border cursor-pointer {{ $isSelected ? 'bg-sky-50/80 border-[#0284c7] shadow-xs' : 'bg-white border-transparent hover:bg-slate-50 hover:border-slate-200' }}"
-                        @if($isSelected) style="background-color: #f0f9ff; border-color: #0284c7;" @endif
+                    <tbody
+                        x-show="!search || $el.innerText.toLowerCase().includes(search.toLowerCase())"
+                        class="text-slate-700 {{ $tableIdx > 0 ? 'border-t border-slate-100' : '' }} hover:bg-slate-50/40 transition"
                     >
-                        <div class="flex items-center gap-2.5 flex-1 min-w-0 mr-2">
-                            <span 
-                                class="w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-bold shrink-0 {{ $isSelected ? 'text-white' : 'bg-slate-100 text-slate-600 group-hover:bg-slate-200' }}"
-                                @if($isSelected) style="background-color: #0e578c; color: #ffffff;" @endif
-                            >
-                                {{ $tIndex + 1 }}
-                            </span>
-                            <div class="truncate">
-                                <p class="font-semibold truncate {{ $isSelected ? 'text-[#0284c7]' : 'text-slate-800' }}" @if($isSelected) style="color: #0284c7;" @endif>
-                                    {{ $tbl->nama }}
-                                </p>
-                                <span class="text-[10px] text-slate-400">
-                                    {{ $tbl->columns->count() }} kolom isian
-                                </span>
-                            </div>
-                        </div>
+                        @if($rowCount > 0)
+                            @foreach($tableRows as $subIdx => $r)
+                                @php
+                                    $vals = is_array($r->values) ? $r->values : [];
+                                    $valNamaDok = $namaCol && !empty($vals[$namaCol->id])
+                                        ? (is_array($vals[$namaCol->id]) ? implode(', ', $vals[$namaCol->id]) : (string) $vals[$namaCol->id])
+                                        : '-';
+                                    $valDeskripsi = $deskripsiCol && isset($vals[$deskripsiCol->id]) && trim((string) $vals[$deskripsiCol->id]) !== ''
+                                        ? (string) $vals[$deskripsiCol->id]
+                                        : '-';
+                                    $rowFiles = $fileCol ? \App\Models\DynamicTableRow::extractFilesList($vals[$fileCol->id] ?? null) : [];
+                                    $rowPadClass = $rowCount === 1
+                                        ? 'py-4'
+                                        : ($subIdx === 0 ? 'pt-4 pb-2' : ($subIdx === $rowCount - 1 ? 'pt-2 pb-4' : 'py-2'));
+                                @endphp
+                                <tr>
+                                    @if($subIdx === 0)
+                                        <!-- 1. No (1 per Kategori / Tabel) -->
+                                        <td rowspan="{{ $rowCount }}" class="py-4 px-4 text-center text-slate-400 font-medium align-top">
+                                            {{ $tableIdx + 1 }}
+                                        </td>
 
-                        <!-- Status Badge Ringkas di Card Kiri -->
-                        <div class="shrink-0">
-                            @if($statusKey === 'terverifikasi')
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    <svg class="w-2.5 h-2.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                    <span>Selesai</span>
-                                </span>
-                            @elseif($statusKey === 'ditolak')
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                                    <svg class="w-2.5 h-2.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                                    <span>Ditolak</span>
-                                </span>
-                            @elseif($statusKey === 'menunggu')
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                                    <span>Menunggu</span>
-                                </span>
-                            @else
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500">
-                                    Belum Diisi
-                                </span>
-                            @endif
-                        </div>
-                    </a>
+                                        <!-- 2. Kategori / Tabel Dokumen (1 per Kategori / Tabel) -->
+                                        <td rowspan="{{ $rowCount }}" class="py-4 px-4 align-top">
+                                            <div class="font-semibold text-slate-800 text-xs tracking-tight">
+                                                {{ $table->nama }}
+                                            </div>
+                                            @if($table->deskripsi)
+                                                <div class="text-[11px] text-slate-400 truncate max-w-[200px] mt-0.5" title="{{ $table->deskripsi }}">
+                                                    {{ $table->deskripsi }}
+                                                </div>
+                                            @endif
+                                        </td>
+                                    @endif
+
+                                    <!-- 3. Nama Dokumen -->
+                                    <td class="{{ $rowPadClass }} px-4 align-top">
+                                        <div class="font-medium text-slate-800 text-xs leading-8">
+                                            {{ $valNamaDok }}
+                                        </div>
+                                    </td>
+
+                                    <!-- 4. Deskripsi -->
+                                    <td class="{{ $rowPadClass }} px-4 align-top" style="white-space: normal; word-wrap: break-word; min-width: 250px; max-width: 442px;">
+                                        <div 
+                                            class="text-xs text-slate-600 text-justify whitespace-normal break-words leading-relaxed pt-1.5" 
+                                            style="width: 100%; max-width: 410px; white-space: normal; word-wrap: break-word; overflow-wrap: anywhere; text-align: justify;"
+                                        >
+                                            {!! nl2br(e($valDeskripsi)) !!}
+                                        </div>
+                                    </td>
+
+                                    <!-- 5. Berkas Dokumen -->
+                                    <td class="{{ $rowPadClass }} px-4 align-top">
+                                        @include('partials.berkas-list', ['files' => $rowFiles])
+                                    </td>
+
+                                    @if($subIdx === 0)
+                                        <!-- 6. Aksi (1 icon-only Edit per Kategori / Tabel) -->
+                                        <td rowspan="{{ $rowCount }}" class="py-4 px-4 text-center align-top">
+                                            <button 
+                                                type="button" 
+                                                @click="openEditTable({{ $table->id }})"
+                                                class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#0e578c]/30 text-[#0e578c] bg-sky-50 hover:bg-sky-100 hover:text-[#0b4670] transition cursor-pointer shadow-2xs"
+                                                title="Edit {{ $table->nama }}"
+                                                aria-label="Edit {{ $table->nama }}"
+                                            >
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                                </svg>
+                                            </button>
+                                        </td>
+                                    @endif
+                                </tr>
+                            @endforeach
+                        @else
+                            <tr>
+                                <td class="py-4 px-4 text-center text-slate-400 font-medium align-top">
+                                    {{ $tableIdx + 1 }}
+                                </td>
+                                <td class="py-4 px-4 align-top">
+                                    <div class="font-semibold text-slate-800 text-xs tracking-tight">
+                                        {{ $table->nama }}
+                                    </div>
+                                    <div class="text-[11px] text-slate-400 mt-0.5">
+                                        {{ $docOptionsCount }} pilihan dokumen tersedia
+                                    </div>
+                                </td>
+                                <td class="py-4 px-4 align-top text-slate-400 italic">-</td>
+                                <td class="py-4 px-4 align-top text-slate-400">-</td>
+                                <td class="py-4 px-4 align-top">
+                                    <span class="text-slate-400 italic text-[11px]">Belum ada berkas</span>
+                                </td>
+                                <td class="py-4 px-4 text-center align-top">
+                                    <button 
+                                        type="button" 
+                                        @click="openTambahModal({{ $table->id }})"
+                                        class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#0e578c]/30 text-[#0e578c] bg-sky-50 hover:bg-sky-100 hover:text-[#0b4670] transition cursor-pointer shadow-2xs"
+                                        title="Upload dokumen {{ $table->nama }}"
+                                        aria-label="Upload dokumen {{ $table->nama }}"
+                                    >
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                                        </svg>
+                                    </button>
+                                </td>
+                            </tr>
+                        @endif
+                    </tbody>
                 @empty
-                    <div class="p-8 text-center text-slate-400 text-xs">
-                        Belum ada tabel dokumen aktif di sistem.
-                    </div>
+                    <tbody>
+                        <tr>
+                            <td colspan="6" class="py-12 text-center text-slate-400">
+                                <svg class="w-12 h-12 mx-auto text-slate-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                                <p class="font-medium text-slate-600">Belum ada kategori dokumen yang tersedia.</p>
+                            </td>
+                        </tr>
+                    </tbody>
                 @endforelse
-            </div>
+            </table>
         </div>
 
-        <!-- ======================================================== -->
-        <!-- CARD KANAN (lg:col-span-8): Detail Dokumen & Form Unggah -->
-        <!-- ======================================================== -->
-        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 sm:p-7">
-            @if($selectedTable)
-                @php
-                    $latestRow = $rowsByTable->get($selectedTable->id)?->first();
-                    $hasSubmitted = false;
-                    $unfilledColumnsCount = 0;
+        <!-- Footer Ringkasan -->
+        <div class="px-6 py-3.5 bg-slate-50/50 border-t border-slate-100 text-xs text-slate-500">
+            Menampilkan {{ $tables->count() }} kategori tabel, {{ $totalFilesCount }} berkas
+        </div>
+    </div>
 
-                    if ($latestRow && !empty($latestRow->values) && is_array($latestRow->values)) {
-                        foreach ($latestRow->values as $savedVal) {
-                            if ($savedVal !== null && $savedVal !== '' && (!is_array($savedVal) || !empty($savedVal['file_path']))) {
-                                $hasSubmitted = true;
-                                break;
-                            }
-                        }
+    <!-- ======================================================== -->
+    <!-- MODAL POP-UP TAMBAH / EDIT DOKUMEN                       -->
+    <!-- ======================================================== -->
+    <div 
+        x-show="openModal" 
+        x-cloak
+        @keydown.escape.window="openModal = false"
+        class="fixed inset-0 z-50 overflow-y-auto"
+        role="dialog" 
+        aria-modal="true"
+    >
+        <!-- Backdrop Transparan Gelap -->
+        <div 
+            x-show="openModal"
+            x-transition:enter="ease-out duration-300"
+            x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100"
+            x-transition:leave="ease-in duration-200"
+            x-transition:leave-start="opacity-100"
+            x-transition:leave-end="opacity-0"
+            class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"
+            @click="openModal = false"
+        ></div>
 
-                        // Hitung kolom yang masih kosong
-                        foreach ($selectedTable->columns as $c) {
-                            $v = $latestRow->values[$c->id] ?? null;
-                            $isFilled = ($v !== null && $v !== '' && (!is_array($v) || !empty($v['file_path'])));
-                            if (!$isFilled) {
-                                $unfilledColumnsCount++;
-                            }
-                        }
-                    }
-
-                    // Mode edit aktif jika belum ada data sama sekali atau parameter ?edit=1 / edit_tabel_id diberikan
-                    $isEditMode = request('edit') === '1' || request('edit_tabel_id') == $selectedTable->id || !$hasSubmitted;
-                @endphp
-
-                <!-- Header Card Kanan -->
-                <div class="mb-5 pb-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <!-- Konten Dialog Modal -->
+        <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+            <div 
+                x-show="openModal"
+                x-transition:enter="ease-out duration-300"
+                x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+                x-transition:leave="ease-in duration-200"
+                x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+                x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-xl border border-slate-200"
+            >
+                <!-- Header Modal -->
+                <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
                     <div>
-                        <div class="flex items-center gap-2">
-                            <span class="w-7 h-7 rounded-lg bg-[#0e578c]/10 text-[#0e578c] flex items-center justify-center text-xs font-bold shrink-0" style="background-color: rgba(14, 87, 140, 0.1); color: #0e578c;">
-                                {{ $tables->search(fn($t) => $t->id === $selectedTable->id) + 1 }}
-                            </span>
-                            <h2 class="text-base font-bold text-slate-900">{{ $selectedTable->nama }}</h2>
-                        </div>
-                        @if($selectedTable->deskripsi)
-                            <p class="text-xs text-slate-500 mt-1 pl-9">{{ $selectedTable->deskripsi }}</p>
-                        @endif
+                        <h3 class="text-base font-bold text-slate-900" x-text="selectedRowId ? 'Edit Dokumen' : 'Tambah Dokumen'"></h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Pilih tabel dan nama dokumen, lalu isi deskripsi serta unggah 1 berkas (maks. {{ $maxFileMb }} MB).</p>
                     </div>
-
-                    <!-- Tombol Aksi di Header Kanan -->
-                    <div class="flex items-center gap-2 self-start sm:self-auto pl-9 sm:pl-0">
-                        @if($hasSubmitted && !$isEditMode)
-                            @if($latestRow->status !== 'terverifikasi' || $unfilledColumnsCount > 0)
-                                <!-- <a 
-                                    href="{{ route('portal.dokumen', array_filter(['tabel_id' => $selectedTable->id, 'edit' => 1, 'pegawai_id' => ($targetPegawai && Auth::user()->isAdmin() ? $targetPegawai->id : null)])) }}"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0e578c] bg-white hover:bg-[#0e578c]/5 rounded-lg border border-[#0e578c]/30 shadow-2xs transition"
-                                >
-                                    <svg class="w-3.5 h-3.5 text-[#0e578c]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-                                    </svg>
-                                    <span>{{ $unfilledColumnsCount > 0 ? 'Lengkapi Data' : 'Ubah Data' }}</span>
-                                </a> -->
-                            @endif
-                        @elseif($hasSubmitted && $isEditMode)
-                            <a 
-                                href="{{ route('portal.dokumen', array_filter(['tabel_id' => $selectedTable->id, 'pegawai_id' => ($targetPegawai && Auth::user()->isAdmin() ? $targetPegawai->id : null)])) }}"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-800 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition"
-                            >
-                                <span>Batal</span>
-                            </a>
-                        @endif
-                    </div>
+                    <button 
+                        type="button" 
+                        @click="openModal = false" 
+                        class="text-slate-400 hover:text-slate-600 rounded-lg p-1.5 hover:bg-slate-100 transition cursor-pointer"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
                 </div>
 
-                <!-- Alert jika dokumen ditolak -->
-                @if($latestRow && $latestRow->status === 'ditolak')
-                    <div class="mb-5 p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2.5">
-                        <svg class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
-                        </svg>
+                <!-- Form Upload / Edit Dokumen -->
+                <form x-ref="dokumenForm" action="{{ route('portal.dokumen.upload') }}" method="POST" enctype="multipart/form-data">
+                    @csrf
+                    <input type="hidden" name="row_id" :value="selectedRowId || ''">
+
+                    <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                        <!-- 1. Pilihan Kategori / Tabel Dokumen -->
                         <div>
-                            <span class="font-bold text-rose-900">Dokumen Berstatus Ditolak:</span>
-                            @if($latestRow->catatan)
-                                <p class="text-rose-700 mt-0.5">Catatan verifikator: "{{ $latestRow->catatan }}"</p>
-                            @else
-                                <p class="text-rose-700 mt-0.5">Silakan perbarui atau unggah ulang berkas yang diminta.</p>
-                            @endif
-                        </div>
-                    </div>
-                @endif
-
-                <!-- MODE 1: FORMULIR INPUT / UNGGAH DOKUMEN -->
-                @if($isEditMode)
-                    <form action="{{ route('portal.dokumen.upload') }}" method="POST" enctype="multipart/form-data" class="space-y-5">
-                        @csrf
-                        <input type="hidden" name="dynamic_table_id" value="{{ $selectedTable->id }}">
-                        @if($targetPegawai && Auth::user()->isAdmin())
-                            <input type="hidden" name="target_pegawai_id" value="{{ $targetPegawai->id }}">
-                        @endif
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            @foreach($selectedTable->columns as $col)
-                                @php
-                                    $existingVal = $latestRow->values[$col->id] ?? null;
-                                    $hasExistingFile = is_array($existingVal) && !empty($existingVal['file_path']);
-                                @endphp
-
-                                <div class="{{ $col->tipe === 'teks_panjang' ? 'md:col-span-2' : '' }} space-y-1.5">
-                                    <!-- Label Kolom -->
-                                    <div class="flex items-center justify-between">
-                                        <label class="text-xs font-semibold text-slate-700 truncate" title="{{ $col->nama_kolom }}">
-                                            {{ $col->nama_kolom }}
-                                            @if($col->is_wajib && !$hasExistingFile)
-                                                <span class="text-rose-500 font-bold">*</span>
-                                            @endif
-                                        </label>
-                                        @if($col->tipe === 'upload_file' && !empty($col->opsi) && is_numeric($col->opsi) && (int)$col->opsi > 0)
-                                            <span class="text-[10px] text-slate-400 font-medium">Maks. {{ (int)$col->opsi }} MB</span>
-                                        @endif
-                                    </div>
-
-                                    <!-- Input Sesuai Tipe Kolom -->
-                                    @if($col->tipe === 'upload_file')
-                                        <div class="relative w-full h-10 flex items-center px-2.5 border border-slate-200 rounded-lg bg-white shadow-2xs focus-within:ring-2 focus-within:ring-[#0e578c] focus-within:border-transparent transition">
-                                            <input 
-                                                type="file" 
-                                                name="kolom_file_{{ $col->id }}" 
-                                                {{ ($col->is_wajib && !$hasExistingFile) ? 'required' : '' }}
-                                                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
-                                                class="w-full text-xs text-slate-600 file:mr-2.5 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[#0e578c]/10 file:text-[#0e578c] hover:file:bg-[#0e578c]/20 file:cursor-pointer cursor-pointer focus:outline-none"
-                                            >
-                                        </div>
-                                        @if($hasExistingFile)
-                                            <div class="flex items-center gap-1.5 mt-1.5 text-[11px] text-slate-600 bg-emerald-50/70 px-2.5 py-1">
-                                                <span class="text-emerald-700 font-semibold shrink-0">✓ File tersimpan:</span>
-                                                <a href="{{ asset('storage/' . $existingVal['file_path']) }}" target="_blank" class="text-[#0e578c] hover:underline font-medium truncate max-w-[200px]" title="{{ $existingVal['original_name'] ?? 'Berkas' }}">
-                                                    {{ $existingVal['original_name'] ?? 'Lihat file' }}
-                                                </a>
-                                                <span class="text-slate-400 text-[10px] shrink-0">(Pilih jika ingin mengganti)</span>
-                                            </div>
-                                        @endif
-
-                                    @elseif($col->tipe === 'dropdown')
-                                        @php
-                                            $rawOpsi = explode(',', $col->opsi ?? '');
-                                            $opsiList = array_values(array_filter(array_map('trim', $rawOpsi), fn($o) => $o !== ''));
-                                        @endphp
-                                        <select 
-                                            name="kolom[{{ $col->id }}]" 
-                                            {{ $col->is_wajib ? 'required' : '' }}
-                                            class="w-full h-10 px-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent bg-white text-slate-800 transition shadow-2xs"
-                                        >
-                                            <option value="">-- Pilih {{ $col->nama_kolom }} --</option>
-                                            @foreach($opsiList as $opt)
-                                                <option value="{{ $opt }}" {{ old('kolom.'.$col->id, is_string($existingVal) ? $existingVal : '') == $opt ? 'selected' : '' }}>{{ $opt }}</option>
-                                            @endforeach
-                                        </select>
-
-                                    @elseif($col->tipe === 'tanggal')
-                                        <input 
-                                            type="date" 
-                                            name="kolom[{{ $col->id }}]" 
-                                            {{ $col->is_wajib ? 'required' : '' }}
-                                            value="{{ old('kolom.'.$col->id, is_string($existingVal) ? $existingVal : '') }}"
-                                            class="w-full h-10 px-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent bg-white text-slate-800 transition shadow-2xs"
-                                        >
-
-                                    @elseif($col->tipe === 'angka')
-                                        <input 
-                                            type="number" 
-                                            name="kolom[{{ $col->id }}]" 
-                                            {{ $col->is_wajib ? 'required' : '' }}
-                                            placeholder="0"
-                                            value="{{ old('kolom.'.$col->id, (is_numeric($existingVal) || is_string($existingVal)) ? $existingVal : '') }}"
-                                            class="w-full h-10 px-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent bg-white text-slate-800 transition shadow-2xs"
-                                        >
-
-                                    @elseif($col->tipe === 'teks_panjang')
-                                        <textarea 
-                                            name="kolom[{{ $col->id }}]" 
-                                            rows="2"
-                                            {{ $col->is_wajib ? 'required' : '' }}
-                                            placeholder="Masukkan {{ strtolower($col->nama_kolom) }}..."
-                                            class="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent bg-white text-slate-800 transition shadow-2xs"
-                                        >{{ old('kolom.'.$col->id, is_string($existingVal) ? $existingVal : '') }}</textarea>
-
-                                    @else
-                                        <input 
-                                            type="text" 
-                                            name="kolom[{{ $col->id }}]" 
-                                            {{ $col->is_wajib ? 'required' : '' }}
-                                            placeholder="Masukkan {{ strtolower($col->nama_kolom) }}..."
-                                            value="{{ old('kolom.'.$col->id, is_string($existingVal) ? $existingVal : '') }}"
-                                            class="w-full h-10 px-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent bg-white text-slate-800 transition shadow-2xs"
-                                        >
-                                    @endif
-                                </div>
-                            @endforeach
-                        </div>
-
-                        <!-- Tombol Submit Simpan -->
-                        <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                            @if($hasSubmitted)
-                                <a 
-                                    href="{{ route('portal.dokumen', array_filter(['tabel_id' => $selectedTable->id, 'pegawai_id' => ($targetPegawai && Auth::user()->isAdmin() ? $targetPegawai->id : null)])) }}"
-                                    class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 rounded-lg border border-slate-200 hover:bg-slate-50 transition"
-                                >
-                                    Batal
-                                </a>
-                            @endif
-                            <button 
-                                type="submit" 
-                                class="px-5 py-2.5 bg-[#0e578c] hover:bg-[#0b4670] text-white text-xs font-semibold rounded-lg shadow-xs hover:shadow transition inline-flex items-center gap-2 cursor-pointer"
+                            <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+                                Kategori / Tabel Dokumen <span class="text-rose-500">*</span>
+                            </label>
+                            <select 
+                                name="dynamic_table_id" 
+                                x-model="selectedTableId"
+                                @change="onTableChange()"
+                                required
+                                class="w-full h-10 px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent bg-white text-slate-800 transition"
                             >
-                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                                </svg>
-                                <span>Simpan Dokumen</span>
-                            </button>
+                                @foreach($tables as $t)
+                                    <option value="{{ $t->id }}">{{ $t->nama }}</option>
+                                @endforeach
+                            </select>
                         </div>
-                    </form>
 
-                <!-- MODE 2: TAMPILAN READ-ONLY / HASIL BERKAS -->
-                @else
-                    <div class="space-y-5">
-                        <!-- Grid Kolom Isian & Berkas -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            @foreach($selectedTable->columns as $col)
-                                @php
-                                    $val = $latestRow->values[$col->id] ?? null;
-                                @endphp
+                        <!-- 2. Dropdown Nama Dokumen -->
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-semibold text-slate-700">
+                                Nama Dokumen <span class="text-rose-500 font-bold">*</span>
+                            </label>
+                            <select 
+                                :name="currentNamaColId() ? ('kolom[' + currentNamaColId() + ']') : ''"
+                                x-model="selectedNamaDokumen"
+                                @change="onNamaDokumenChange()"
+                                required
+                                :disabled="!currentNamaColId() || currentOptions().length === 0"
+                                class="w-full h-10 px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent bg-white text-slate-800 transition shadow-2xs"
+                            >
+                                <option value="">-- Pilih Nama Dokumen --</option>
+                                <template x-for="opt in currentOptions()" :key="selectedTableId + '-' + opt">
+                                    <option :value="opt" :selected="opt === selectedNamaDokumen" x-text="opt"></option>
+                                </template>
+                            </select>
 
-                                <div class="p-3.5 bg-slate-50/70 border border-slate-200/90 rounded-xl space-y-1.5">
-                                    <div class="flex items-center justify-between">
-                                        <span class="block px-3 py-2 text-xs font-semibold text-slate-600 truncate" title="{{ $col->nama_kolom }}">
-                                            {{ $col->nama_kolom }}
-                                        </span>
-                                        @if($col->is_wajib)
-                                            <span class="text-[10px] text-slate-400 font-medium">Wajib</span>
-                                        @endif
-                                    </div>
+                            <p x-show="currentOptions().length === 0" class="text-[11px] text-amber-600">
+                                Admin belum menambahkan daftar nama dokumen untuk tabel ini.
+                            </p>
+                            <p x-show="selectedRowId" class="text-[11px] text-[#0e578c] font-medium">
+                                Dokumen ini sudah tersimpan — pilih nama dokumen lain di dropdown untuk mengedit dokumen lainnya.
+                            </p>
+                        </div>
 
-                                    @if($col->tipe === 'upload_file')
-                                        @if(is_array($val) && !empty($val['file_path']))
-                                            <div class="flex items-center justify-between gap-2 p-2 bg-white rounded-lg border border-slate-200 shadow-2xs">
-                                                <div class="flex items-center gap-2 min-w-0">
-                                                    <div class="w-7 h-7 rounded-md bg-[#0e578c]/10 text-[#0e578c] flex items-center justify-center shrink-0">
-                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                                                        </svg>
-                                                    </div>
-                                                    <div class="truncate">
-                                                        <p class="text-xs font-semibold text-slate-800 truncate" title="{{ $val['original_name'] ?? 'Berkas' }}">
-                                                            {{ $val['original_name'] ?? 'Lihat Berkas' }}
-                                                        </p>
-                                                        @if(!empty($val['file_size']))
-                                                            <span class="text-[10px] text-slate-400">{{ $val['file_size'] }}</span>
-                                                        @endif
+                        <!-- 3. Deskripsi (Statik) -->
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-semibold text-slate-700">
+                                Deskripsi
+                            </label>
+                            <textarea 
+                                :name="currentDeskripsiColId() ? ('kolom[' + currentDeskripsiColId() + ']') : ''"
+                                x-model="deskripsiValue"
+                                :disabled="!currentDeskripsiColId()"
+                                rows="3"
+                                placeholder="Masukkan deskripsi untuk dokumen ini..."
+                                class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent bg-white text-slate-800 transition shadow-2xs"
+                            ></textarea>
+                        </div>
+
+                        <!-- 4. File (Statik 1 File Maks 10 MB) -->
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <label class="block text-xs font-semibold text-slate-700">
+                                    File
+                                </label>
+                                <span class="text-[10px] text-slate-500 font-semibold">1 Berkas, Maks. {{ $maxFileMb }} MB</span>
+                            </div>
+
+                            <!-- Berkas Terunggah Saat Ini untuk Nama Dokumen Ini -->
+                            <template x-if="existingFiles.length > 0">
+                                <div class="space-y-2 mb-2.5">
+                                    <p class="text-[11px] font-medium text-slate-500">Berkas terunggah saat ini:</p>
+                                    <template x-for="(file, idx) in existingFiles" :key="file.file_path + '-' + idx">
+                                        <div 
+                                            class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg border transition duration-150"
+                                            :class="file.markedForDelete ? 'border-rose-200 bg-rose-50/70' : 'border-slate-200/90 bg-slate-50/70'"
+                                        >
+                                            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                                                <div 
+                                                    class="w-6 h-6 rounded-md flex items-center justify-center shrink-0"
+                                                    :class="file.markedForDelete ? 'bg-rose-100 text-rose-500' : 'bg-[#0e578c]/10 text-[#0e578c]'"
+                                                >
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                                    </svg>
+                                                </div>
+                                                <div class="min-w-0 flex-1">
+                                                    <a 
+                                                        :href="storageBaseUrl + '/' + file.file_path" 
+                                                        target="_blank" 
+                                                        class="block text-xs font-medium truncate hover:underline"
+                                                        :class="file.markedForDelete ? 'line-through text-rose-500' : 'text-[#0e578c] hover:text-[#0b4670]'"
+                                                        :title="file.original_name"
+                                                        x-text="file.original_name"
+                                                    ></a>
+                                                    <div class="flex items-center gap-2 mt-0.5">
+                                                        <span x-show="file.file_size" class="text-[10px] text-slate-400" x-text="file.file_size"></span>
+                                                        <span x-show="file.markedForDelete" class="text-[10px] font-semibold text-rose-600">Akan dihapus saat disimpan</span>
                                                     </div>
                                                 </div>
-                                                <a 
-                                                    href="{{ asset('storage/' . $val['file_path']) }}" 
-                                                    target="_blank" 
-                                                    class="px-2.5 py-1 text-[11px] font-semibold text-[#0e578c] bg-[#0e578c]/10 hover:bg-[#0e578c]/20 rounded-md transition shrink-0 inline-flex items-center gap-1"
-                                                >
-                                                    <span>Buka</span>
-                                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
-                                                    </svg>
-                                                </a>
                                             </div>
-                                        @else
-                                            <a 
-                                                href="{{ route('portal.dokumen', array_filter(['tabel_id' => $selectedTable->id, 'edit' => 1, 'pegawai_id' => ($targetPegawai && Auth::user()->isAdmin() ? $targetPegawai->id : null)])) }}" 
-                                                class="h-9 flex items-center px-3 bg-white hover:bg-slate-100/70 border border-slate-200/90 rounded-lg text-xs text-slate-400 italic shadow-2xs transition cursor-pointer"
-                                                title="Klik untuk melengkapi berkas"
-                                            >
-                                                klik untuk melengkapi berkas
-                                            </a>
-                                        @endif
 
-                                    @elseif($col->tipe === 'tanggal')
-                                        @if(!empty($val))
-                                            <div class="h-9 flex items-center px-3 bg-white border border-slate-200/90 rounded-lg text-xs font-medium text-slate-800 shadow-2xs">
-                                                @php
-                                                    $displayDate = '-';
-                                                    try {
-                                                        $displayDate = \Carbon\Carbon::parse($val)->translatedFormat('d M Y');
-                                                    } catch (\Throwable $e) {
-                                                        $displayDate = $val;
-                                                    }
-                                                @endphp
-                                                <span>{{ $displayDate }}</span>
-                                            </div>
-                                        @else
-                                            <a 
-                                                href="{{ route('portal.dokumen', array_filter(['tabel_id' => $selectedTable->id, 'edit' => 1, 'pegawai_id' => ($targetPegawai && Auth::user()->isAdmin() ? $targetPegawai->id : null)])) }}" 
-                                                class="h-9 flex items-center px-3 bg-white hover:bg-slate-100/70 border border-slate-200/90 rounded-lg text-xs font-medium text-slate-400 shadow-2xs transition cursor-pointer"
-                                                title="Klik untuk melengkapi data"
+                                            <button 
+                                                type="button" 
+                                                @click="file.markedForDelete = !file.markedForDelete"
+                                                class="shrink-0 inline-flex items-center justify-center p-1.5 rounded-md border transition cursor-pointer"
+                                                :class="file.markedForDelete ? 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100' : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'"
+                                                :title="file.markedForDelete ? 'Batalkan hapus berkas' : 'Hapus berkas ini'"
                                             >
-                                                -
-                                            </a>
-                                        @endif
+                                                <svg x-show="!file.markedForDelete" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                </svg>
+                                                <svg x-show="file.markedForDelete" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                                                </svg>
+                                            </button>
 
-                                    @else
-                                        @if(!empty($val))
-                                            <div class="h-9 flex items-center px-3 bg-white border border-slate-200/90 rounded-lg text-xs font-medium text-slate-800 truncate shadow-2xs" title="{{ is_array($val) ? json_encode($val) : $val }}">
-                                                {{ is_array($val) ? json_encode($val) : ($val ?: '-') }}
-                                            </div>
-                                        @else
-                                            <a 
-                                                href="{{ route('portal.dokumen', array_filter(['tabel_id' => $selectedTable->id, 'edit' => 1, 'pegawai_id' => ($targetPegawai && Auth::user()->isAdmin() ? $targetPegawai->id : null)])) }}" 
-                                                class="h-9 flex items-center px-3 bg-white hover:bg-slate-100/70 border border-slate-200/90 rounded-lg text-xs font-medium text-slate-400 shadow-2xs transition cursor-pointer"
-                                                title="Klik untuk melengkapi data"
+                                            <input 
+                                                type="hidden" 
+                                                :name="currentFileColId() ? ('remove_files[' + currentFileColId() + '][]') : ''"
+                                                :value="file.file_path"
+                                                :disabled="!currentFileColId() || !file.markedForDelete"
                                             >
-                                                -
-                                            </a>
-                                        @endif
-                                    @endif
+                                        </div>
+                                    </template>
                                 </div>
-                            @endforeach
-                        </div>
+                            </template>
 
-                        <!-- Footer Status Verifikasi & Tindakan -->
-                        <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                            <div class="flex items-center gap-2">
-                                <span class="text-xs font-semibold text-slate-600">Status:</span>
-                                @if($latestRow->status === 'terverifikasi')
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                        <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                                        </svg>
-                                        <span>Terverifikasi</span>
-                                    </span>
-                                @elseif($latestRow->status === 'ditolak')
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                                        <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                                        </svg>
-                                        <span>Ditolak</span>
-                                    </span>
-                                @else
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-                                        <span>Menunggu Verifikasi</span>
-                                    </span>
-                                @endif
+                            <div class="relative w-full h-10 flex items-center px-2.5 border border-slate-300 rounded-lg bg-white shadow-2xs focus-within:ring-2 focus-within:ring-[#0e578c] focus-within:border-transparent transition">
+                                <input 
+                                    type="file" 
+                                    :name="currentFileColId() ? ('kolom_file_' + currentFileColId()) : ''"
+                                    :disabled="!currentFileColId()"
+                                    @change="validateFileSize($event)"
+                                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
+                                    class="w-full text-xs text-slate-600 file:mr-2.5 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[#0e578c]/10 file:text-[#0e578c] hover:file:bg-[#0e578c]/20 file:cursor-pointer cursor-pointer focus:outline-none"
+                                >
                             </div>
-
-                            @if(Auth::user()->isAdmin())
-                                <!-- Quick Action Verifikasi Khusus Admin -->
-                                <div class="flex items-center gap-2">
-                                    @if($latestRow->status !== 'terverifikasi')
-                                        <form action="{{ route('portal.dokumen.verifikasi', $latestRow->id) }}" method="POST" class="inline">
-                                            @csrf
-                                            <input type="hidden" name="status" value="terverifikasi">
-                                            <button 
-                                                type="submit" 
-                                                class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-2xs transition inline-flex items-center gap-1.5 cursor-pointer"
-                                                onclick="return confirm('Verifikasi dokumen ini?')"
-                                            >
-                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                                                </svg>
-                                                <span>Verifikasi</span>
-                                            </button>
-                                        </form>
-                                    @endif
-
-                                    @if($latestRow->status !== 'ditolak')
-                                        <form action="{{ route('portal.dokumen.verifikasi', $latestRow->id) }}" method="POST" class="inline">
-                                            @csrf
-                                            <input type="hidden" name="status" value="ditolak">
-                                            <button 
-                                                type="submit" 
-                                                class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-2xs transition inline-flex items-center gap-1.5 cursor-pointer"
-                                                onclick="return confirm('Tolak dokumen ini?')"
-                                            >
-                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                                                </svg>
-                                                <span>Tolak</span>
-                                            </button>
-                                        </form>
-                                    @endif
-
-                                    @if($latestRow->status !== 'menunggu')
-                                        <form action="{{ route('portal.dokumen.verifikasi', $latestRow->id) }}" method="POST" class="inline">
-                                            @csrf
-                                            <input type="hidden" name="status" value="menunggu">
-                                            <button 
-                                                type="submit" 
-                                                class="px-2.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-medium rounded-lg shadow-2xs transition cursor-pointer"
-                                            >
-                                                Reset
-                                            </button>
-                                        </form>
-                                    @endif
-                                </div>
-                            @endif
+                            <p x-show="fileSizeError" x-text="fileSizeError" class="text-[11px] font-semibold text-rose-600"></p>
+                            <p class="text-[11px] text-slate-400">1 nama dokumen = 1 berkas (PDF, JPG, PNG, DOC/DOCX, XLS/XLSX, maks. {{ $maxFileMb }} MB). Mengunggah berkas baru akan menggantikan berkas lama.</p>
                         </div>
                     </div>
-                @endif
 
-            @else
-                <!-- Kosong jika tidak ada tabel terpilih -->
-                <div class="py-16 text-center text-slate-400">
-                    <svg class="w-12 h-12 mx-auto text-slate-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                    </svg>
-                    <p class="text-sm font-semibold text-slate-600">Belum ada tabel dokumen</p>
-                    <p class="text-xs text-slate-400 mt-1">Silakan tambahkan tabel terlebih dahulu melalui menu Tabel User.</p>
-                </div>
-            @endif
+                    <!-- Footer Tombol Modal -->
+                    <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                        <button 
+                            type="button" 
+                            @click="openModal = false"
+                            class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button 
+                            type="submit" 
+                            :disabled="!selectedNamaDokumen || currentOptions().length === 0"
+                            class="px-5 py-2 bg-[#0e578c] hover:bg-[#0b4670] disabled:bg-slate-300 text-white text-xs font-semibold rounded-lg shadow-xs hover:shadow transition inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <span>Simpan Dokumen</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
-
     </div>
 
 </div>
 @endsection
+
+@push('scripts')
+<script>
+function portalDokumenManager(tablePayloads, defaultTableId, storageBaseUrl, maxFileMb) {
+    return {
+        search: '',
+        tablePayloads: tablePayloads || {},
+        defaultTableId: defaultTableId,
+        storageBaseUrl: storageBaseUrl || '',
+        maxFileMb: maxFileMb || 10,
+        openModal: false,
+        selectedTableId: defaultTableId,
+        selectedRowId: null,
+        selectedNamaDokumen: '',
+        deskripsiValue: '',
+        existingFiles: [],
+        fileSizeError: '',
+
+        currentTable() {
+            return this.tablePayloads[this.selectedTableId] || null;
+        },
+
+        currentNamaColId() {
+            return this.currentTable()?.nama_col_id || null;
+        },
+
+        currentDeskripsiColId() {
+            return this.currentTable()?.deskripsi_col_id || null;
+        },
+
+        currentFileColId() {
+            return this.currentTable()?.file_col_id || null;
+        },
+
+        currentOptions() {
+            const tbl = this.currentTable();
+            if (!tbl) return [];
+            const opts = Array.isArray(tbl.options) ? [...tbl.options] : [];
+            if (this.selectedNamaDokumen && !opts.includes(this.selectedNamaDokumen)) {
+                opts.push(this.selectedNamaDokumen);
+            }
+            return opts;
+        },
+
+        resetFileInputs() {
+            this.fileSizeError = '';
+            this.$nextTick(() => {
+                if (this.$refs.dokumenForm) {
+                    this.$refs.dokumenForm.querySelectorAll('input[type="file"]').forEach(el => {
+                        el.value = '';
+                    });
+                }
+            });
+        },
+
+        openTambahModal(tableId = null) {
+            this.selectedTableId = tableId || this.defaultTableId;
+            this.selectedRowId = null;
+            this.selectedNamaDokumen = '';
+            this.deskripsiValue = '';
+            this.existingFiles = [];
+            this.openModal = true;
+            this.resetFileInputs();
+        },
+
+        openEditTable(tableId) {
+            this.selectedTableId = tableId;
+            const tbl = this.tablePayloads[tableId] || null;
+            const firstDoc = tbl?.first_doc_name || '';
+            this.openModal = true;
+            this.$nextTick(() => {
+                this.selectedNamaDokumen = firstDoc;
+                this.loadExistingForSelectedDoc();
+                this.resetFileInputs();
+            });
+        },
+
+        onTableChange() {
+            this.selectedRowId = null;
+            this.selectedNamaDokumen = '';
+            this.deskripsiValue = '';
+            this.existingFiles = [];
+            this.resetFileInputs();
+        },
+
+        onNamaDokumenChange() {
+            this.loadExistingForSelectedDoc();
+            this.resetFileInputs();
+        },
+
+        loadExistingForSelectedDoc() {
+            const tbl = this.currentTable();
+            const existing = tbl && tbl.rows_by_doc ? tbl.rows_by_doc[this.selectedNamaDokumen] : null;
+            if (existing) {
+                this.selectedRowId = existing.row_id;
+                this.deskripsiValue = existing.deskripsi || '';
+                this.existingFiles = JSON.parse(JSON.stringify(existing.files || []));
+            } else {
+                this.selectedRowId = null;
+                this.deskripsiValue = '';
+                this.existingFiles = [];
+            }
+        },
+
+        validateFileSize(event) {
+            const maxBytes = this.maxFileMb * 1024 * 1024;
+            const files = event.target.files || [];
+            for (const file of files) {
+                if (file.size > maxBytes) {
+                    this.fileSizeError = `Ukuran berkas "${file.name}" melebihi batas maksimal ${this.maxFileMb} MB.`;
+                    event.target.value = '';
+                    return;
+                }
+            }
+            this.fileSizeError = '';
+        }
+    };
+}
+</script>
+@endpush

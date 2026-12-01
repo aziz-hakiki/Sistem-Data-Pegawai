@@ -2,15 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DynamicTable;
+use App\Models\DynamicTableColumn;
+use App\Models\DynamicTableRow;
+use App\Models\Pegawai;
+use App\Services\DynamicDocumentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
-use App\Models\Pegawai;
-use App\Models\DynamicTable;
-use App\Models\DynamicTableRow;
 
 class PortalPegawaiController extends Controller
 {
+    public function __construct(
+        private readonly DynamicDocumentService $documentService
+    ) {}
+
     /**
      * Halaman Profil Saya untuk Pegawai
      */
@@ -82,25 +87,32 @@ class PortalPegawaiController extends Controller
             }
         }
 
-        $rowsByTable = $rowsQuery->latest()->get()->groupBy('dynamic_table_id');
+        $rowsByTableRaw = $rowsQuery->latest()->get()->groupBy('dynamic_table_id');
+        $rowsByTable = collect();
+        foreach ($tables as $t) {
+            $rowsByTable->put($t->id, $this->documentService->sortRowsByConfiguredOrder($t, $rowsByTableRaw->get($t->id) ?? collect()));
+        }
 
-        // Tentukan tabel mana yang sedang dipilih di Card Kiri (Master-Detail)
-        $selectedTableId = $request->input('tabel_id') ?: $request->input('edit_tabel_id');
-        $selectedTable = $tables->firstWhere('id', $selectedTableId) ?: $tables->first();
+        $viewData = $this->documentService->buildViewData($tables, $rowsByTable);
+        $totalFilesCount = $viewData['totalFilesCount'];
+        $tablePayloads = $viewData['tablePayloads'];
+        $maxFileMb = DynamicTableColumn::MAX_FILE_SIZE_MB;
 
         return view('portal.dokumen', compact(
-            'user', 
-            'pegawai', 
-            'tables', 
-            'rowsByTable', 
-            'allPegawais', 
+            'user',
+            'pegawai',
+            'tables',
+            'rowsByTable',
+            'allPegawais',
             'targetPegawai',
-            'selectedTable'
+            'totalFilesCount',
+            'tablePayloads',
+            'maxFileMb'
         ));
     }
 
     /**
-     * Handler Upload Dokumen Berdasarkan Kolom Dinamis
+     * Handler Upload Dokumen per Nama Dokumen (Deskripsi & File max 10 MB statik)
      */
     public function uploadDokumen(Request $request)
     {
@@ -115,126 +127,12 @@ class PortalPegawaiController extends Controller
             $pegawai = Pegawai::find($request->target_pegawai_id) ?: $pegawai;
         }
 
-        $tableId = $request->input('dynamic_table_id');
-        $table = DynamicTable::with('columns')->findOrFail($tableId);
+        $table = DynamicTable::with('columns')->findOrFail($request->input('dynamic_table_id'));
 
-        // Ambil data baris dokumen sebelumnya jika ada
-        $existingRow = DynamicTableRow::where('dynamic_table_id', $table->id)
-            ->where(function ($q) use ($user, $pegawai) {
-                if ($pegawai) {
-                    $q->where('pegawai_id', $pegawai->id);
-                    if ($pegawai->user) {
-                        $q->orWhere('user_id', $pegawai->user->id);
-                    }
-                } else {
-                    $q->where('user_id', $user->id);
-                }
-            })
-            ->latest()
-            ->first();
+        $this->documentService->upsertDocumentRow($request, $table, $pegawai, $user, false);
 
-        $rules = [];
-        $messages = [];
-        $values = ($existingRow && is_array($existingRow->values)) ? $existingRow->values : [];
-
-        foreach ($table->columns as $col) {
-            if ($col->tipe === 'upload_file') {
-                $fileKey = 'kolom_file_' . $col->id;
-                $fileRules = ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx'];
-
-                // Batas ukuran berkas mengikuti nilai MB yang diatur admin di Tabel User
-                if (!empty($col->opsi) && is_numeric($col->opsi) && (int)$col->opsi > 0) {
-                    $maxMb = (int)$col->opsi;
-                    $maxKb = $maxMb * 1024;
-                    $fileRules[] = "max:{$maxKb}";
-                    $messages["{$fileKey}.max"] = "Ukuran berkas \"{$col->nama_kolom}\" maksimal {$maxMb} MB.";
-                }
-
-                $hasExistingFile = $existingRow && !empty($existingRow->values[$col->id]['file_path']);
-
-                if ($col->is_wajib && !$hasExistingFile) {
-                    $fileRules[0] = 'required';
-                }
-
-                $rules[$fileKey] = $fileRules;
-                $messages["{$fileKey}.required"] = "Berkas untuk kolom \"{$col->nama_kolom}\" wajib diunggah.";
-                $messages["{$fileKey}.mimes"] = "Format berkas \"{$col->nama_kolom}\" harus PDF, JPG, PNG, DOC/DOCX, atau XLS/XLSX.";
-            } else {
-                $inputKey = "kolom.{$col->id}";
-                $colRules = ['nullable'];
-
-                if ($col->is_wajib) {
-                    $colRules = ['required'];
-                }
-
-                if ($col->tipe === 'angka') {
-                    $colRules[] = 'numeric';
-                } elseif ($col->tipe === 'tanggal') {
-                    $colRules[] = 'date';
-                }
-
-                $rules[$inputKey] = $colRules;
-                $messages["{$inputKey}.required"] = "Kolom \"{$col->nama_kolom}\" wajib diisi.";
-                $messages["{$inputKey}.numeric"] = "Kolom \"{$col->nama_kolom}\" harus berupa angka.";
-                $messages["{$inputKey}.date"] = "Format tanggal pada kolom \"{$col->nama_kolom}\" tidak valid.";
-            }
-        }
-
-        $request->validate($rules, $messages);
-
-        // Proses data dan upload berkas
-        $inputs = $request->input('kolom', []);
-
-        foreach ($table->columns as $col) {
-            if ($col->tipe === 'upload_file') {
-                $fileKey = 'kolom_file_' . $col->id;
-                if ($request->hasFile($fileKey)) {
-                    $file = $request->file($fileKey);
-                    $originalName = $file->getClientOriginalName();
-                    $sizeBytes = $file->getSize();
-                    $sizeFormatted = $sizeBytes >= 1048576 
-                        ? number_format($sizeBytes / 1048576, 1) . ' MB' 
-                        : number_format($sizeBytes / 1024, 0) . ' KB';
-
-                    $path = $file->store('dokumen', 'public');
-
-                    $values[$col->id] = [
-                        'original_name' => $originalName,
-                        'file_path' => $path,
-                        'file_size' => $sizeFormatted,
-                    ];
-                } elseif ($existingRow && !empty($existingRow->values[$col->id]['file_path'])) {
-                    $values[$col->id] = $existingRow->values[$col->id];
-                } else {
-                    $values[$col->id] = null;
-                }
-            } else {
-                $values[$col->id] = $inputs[$col->id] ?? ($existingRow->values[$col->id] ?? null);
-            }
-        }
-
-        if ($existingRow) {
-            $existingRow->update([
-                'values' => $values,
-                'status' => 'menunggu',
-            ]);
-        } else {
-            DynamicTableRow::create([
-                'dynamic_table_id' => $table->id,
-                'user_id' => $pegawai && $pegawai->user ? $pegawai->user->id : $user->id,
-                'pegawai_id' => $pegawai ? $pegawai->id : null,
-                'values' => $values,
-                'status' => 'menunggu',
-            ]);
-        }
-
-        $redirectParams = ['tabel_id' => $table->id];
-        if ($user->isAdmin() && $pegawai) {
-            $redirectParams['pegawai_id'] = $pegawai->id;
-        }
-
-        return redirect()->route('portal.dokumen', $redirectParams)
-            ->with('success', 'Dokumen "' . $table->nama . '" berhasil disimpan dan diunggah.');
+        return redirect()->route('portal.dokumen')
+            ->with('success', 'Dokumen berhasil disimpan.');
     }
 
     /**
@@ -276,20 +174,17 @@ class PortalPegawaiController extends Controller
         }
 
         $user = Auth::user();
+        $pegawai = $user->pegawai ?: Pegawai::where('nip', $user->nip)->first();
         $row = DynamicTableRow::findOrFail($id);
 
-        if ($user->isPegawai() && $row->user_id !== $user->id) {
+        $ownsByUser = $row->user_id === $user->id;
+        $ownsByPegawai = $pegawai && $row->pegawai_id === $pegawai->id;
+
+        if ($user->isPegawai() && !$ownsByUser && !$ownsByPegawai) {
             return back()->with('error', 'Anda tidak memiliki hak akses untuk menghapus dokumen ini.');
         }
 
-        if (is_array($row->values)) {
-            foreach ($row->values as $val) {
-                if (is_array($val) && !empty($val['file_path'])) {
-                    Storage::disk('public')->delete($val['file_path']);
-                }
-            }
-        }
-
+        $row->deleteStoredFiles();
         $row->delete();
 
         return back()->with('success', 'Dokumen berhasil dihapus.');
