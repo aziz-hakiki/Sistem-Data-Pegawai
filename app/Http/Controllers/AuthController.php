@@ -65,7 +65,13 @@ class AuthController extends Controller
         ]);
 
         if ($user->isPegawai()) {
-            return redirect()->intended(route('portal.dashboard'))
+            $intended = $request->session()->pull('url.intended');
+            $intendedPath = $intended ? (parse_url($intended, PHP_URL_PATH) ?? '') : '';
+            $portalPrefix = rtrim(parse_url(route('portal.dashboard'), PHP_URL_PATH) ?? '/portal', '/');
+            $isPortalIntended = $intendedPath === $portalPrefix || str_starts_with($intendedPath, $portalPrefix . '/');
+            $target = $isPortalIntended ? $intended : route('portal.dashboard');
+
+            return redirect()->to($target)
                 ->with('success', 'Selamat datang di SIMPEG, ' . $user->name);
         }
 

@@ -63,34 +63,23 @@ class PortalPegawaiController extends Controller
             }
         }
 
-        // Ambil data baris dokumen untuk SEMUA tabel dinamis milik user/pegawai yang sedang aktif
+        // Ambil data baris dokumen bersama (lintas pegawai) untuk seluruh tabel dinamis yang aktif
         $tableIds = $tables->pluck('id');
-        $rowsQuery = DynamicTableRow::whereIn('dynamic_table_id', $tableIds);
+        $rowsByTableRaw = DynamicTableRow::whereIn('dynamic_table_id', $tableIds)
+            ->latest('updated_at')
+            ->latest('id')
+            ->get()
+            ->groupBy('dynamic_table_id');
 
-        if ($user->isPegawai()) {
-            $rowsQuery->where(function ($q) use ($user, $pegawai) {
-                $q->where('user_id', $user->id);
-                if ($pegawai) {
-                    $q->orWhere('pegawai_id', $pegawai->id);
-                }
-            });
-        } else {
-            if ($targetPegawai) {
-                $rowsQuery->where(function ($q) use ($targetPegawai) {
-                    $q->where('pegawai_id', $targetPegawai->id);
-                    if ($targetPegawai->user) {
-                        $q->orWhere('user_id', $targetPegawai->user->id);
-                    }
-                });
-            } else {
-                $rowsQuery->where('user_id', $user->id);
-            }
-        }
-
-        $rowsByTableRaw = $rowsQuery->latest()->get()->groupBy('dynamic_table_id');
         $rowsByTable = collect();
         foreach ($tables as $t) {
-            $rowsByTable->put($t->id, $this->documentService->sortRowsByConfiguredOrder($t, $rowsByTableRaw->get($t->id) ?? collect()));
+            $merged = $this->documentService->mergeRowsForSharedPortal(
+                $t,
+                $rowsByTableRaw->get($t->id) ?? collect(),
+                $pegawai,
+                $user
+            );
+            $rowsByTable->put($t->id, $this->documentService->sortRowsByConfiguredOrder($t, $merged));
         }
 
         $viewData = $this->documentService->buildViewData($tables, $rowsByTable);
@@ -129,7 +118,7 @@ class PortalPegawaiController extends Controller
 
         $table = DynamicTable::with('columns')->findOrFail($request->input('dynamic_table_id'));
 
-        $this->documentService->upsertDocumentRow($request, $table, $pegawai, $user, false);
+        $this->documentService->upsertDocumentRow($request, $table, $pegawai, $user, false, true);
 
         return redirect()->route('portal.dokumen')
             ->with('success', 'Dokumen berhasil disimpan.');
@@ -165,7 +154,7 @@ class PortalPegawaiController extends Controller
     }
 
     /**
-     * Hapus Dokumen yang Diunggah
+     * Hapus Dokumen yang Diunggah (menghapus entri dokumen bersama beserta berkasnya)
      */
     public function destroyDokumen($id)
     {
@@ -173,19 +162,24 @@ class PortalPegawaiController extends Controller
             return redirect()->route('login');
         }
 
-        $user = Auth::user();
-        $pegawai = $user->pegawai ?: Pegawai::where('nip', $user->nip)->first();
-        $row = DynamicTableRow::findOrFail($id);
+        $row = DynamicTableRow::with('table.columns')->findOrFail($id);
+        $namaCol = $row->table?->getNamaDokumenColumn();
+        $targetNama = ($namaCol && is_array($row->values))
+            ? trim((string) ($row->values[$namaCol->id] ?? ''))
+            : '';
 
-        $ownsByUser = $row->user_id === $user->id;
-        $ownsByPegawai = $pegawai && $row->pegawai_id === $pegawai->id;
+        if ($namaCol && $targetNama !== '') {
+            $matchingRows = DynamicTableRow::where('dynamic_table_id', $row->dynamic_table_id)->get()
+                ->filter(fn($r) => is_array($r->values) && trim((string) ($r->values[$namaCol->id] ?? '')) === $targetNama);
 
-        if ($user->isPegawai() && !$ownsByUser && !$ownsByPegawai) {
-            return back()->with('error', 'Anda tidak memiliki hak akses untuk menghapus dokumen ini.');
+            foreach ($matchingRows as $mRow) {
+                $mRow->deleteStoredFiles();
+                $mRow->delete();
+            }
+        } else {
+            $row->deleteStoredFiles();
+            $row->delete();
         }
-
-        $row->deleteStoredFiles();
-        $row->delete();
 
         return back()->with('success', 'Dokumen berhasil dihapus.');
     }

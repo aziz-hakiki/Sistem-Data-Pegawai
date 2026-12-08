@@ -15,23 +15,31 @@ use Illuminate\Validation\Rule;
 class DynamicDocumentService
 {
     /**
-     * Simpan atau perbarui satu baris dokumen berdasarkan pilihan Nama Dokumen.
-     * Setiap Nama Dokumen pada tabel yang sama memiliki baris, deskripsi, dan berkas terpisah.
+     * Simpan atau perbarui dokumen berdasarkan pilihan Nama Dokumen.
+     *
+     * Pada mode bersama ($sharedAcrossEmployees = true):
+     * - Unggahan baru milik pegawai aktif disimpan ke baris milik pegawai tersebut sendiri
+     *   agar di Admin Verifikasi tetap tercatat terpisah sesuai penginputnya.
+     * - Penghapusan berkas (remove_files) tetap dapat menghapus berkas yang tampil di portal bersama.
      */
     public function upsertDocumentRow(
         Request $request,
         DynamicTable $table,
         ?Pegawai $pegawai,
         ?User $ownerUser,
-        bool $isAdminAction = false
-    ): DynamicTableRow {
+        bool $isAdminAction = false,
+        bool $sharedAcrossEmployees = false
+    ): ?DynamicTableRow {
         $cols = $table->ensureCanonicalColumns();
         $namaCol = $cols['nama'];
         $deskripsiCol = $cols['deskripsi'];
         $fileCol = $cols['file'];
 
-        $tableRows = $this->getRowsForOwner($table->id, $pegawai, $ownerUser);
-        $targetRow = $this->resolveTargetRow($request, $tableRows, $namaCol->id);
+        $allTableRows = $sharedAcrossEmployees
+            ? $this->getRowsForTable($table->id)
+            : $this->getRowsForOwner($table->id, $pegawai, $ownerUser);
+
+        $targetRow = $this->resolveTargetRow($request, $allTableRows, $namaCol->id);
 
         $allowedNames = $table->getDocumentNames();
         $currentRowName = ($targetRow && is_array($targetRow->values))
@@ -83,50 +91,38 @@ class DynamicDocumentService
             ? trim((string) $inputs[$deskripsiCol->id])
             : null;
 
-        if (!$targetRow) {
-            $targetRow = $this->findRowByNamaDokumen($tableRows, $namaCol->id, $selectedNama);
-        }
-
         $removePathsRaw = $request->input("remove_files.{$fileCol->id}", []);
         $removePaths = is_array($removePathsRaw)
             ? array_values(array_filter(array_map('strval', $removePathsRaw)))
             : [];
 
-        $keptFiles = [];
-
-        if ($request->hasFile($fileInputKey)) {
-            // 1 Nama Dokumen = 1 File: hapus berkas lama terlebih dahulu agar terganti bersih
-            if ($targetRow && is_array($targetRow->values)) {
-                foreach (DynamicTableRow::extractFilesList($targetRow->values[$fileCol->id] ?? null) as $item) {
-                    Storage::disk('public')->delete($item['file_path']);
-                }
-            }
-
-            $uploaded = $request->file($fileInputKey);
-            $file = is_array($uploaded) ? reset($uploaded) : $uploaded;
-
-            if ($file) {
-                $sizeBytes = $file->getSize();
-                $sizeFormatted = $sizeBytes >= 1048576
-                    ? number_format($sizeBytes / 1048576, 1) . ' MB'
-                    : number_format($sizeBytes / 1024, 0) . ' KB';
-
-                $path = $file->store('dokumen', 'public');
-                $keptFiles[] = [
-                    'original_name' => $file->getClientOriginalName(),
-                    'file_path' => $path,
-                    'file_size' => $sizeFormatted,
-                ];
-            }
-        } elseif ($targetRow && is_array($targetRow->values)) {
-            foreach (DynamicTableRow::extractFilesList($targetRow->values[$fileCol->id] ?? null) as $item) {
-                if (in_array($item['file_path'], $removePaths, true)) {
-                    Storage::disk('public')->delete($item['file_path']);
-                } else {
-                    $keptFiles[] = $item;
-                }
-            }
+        if ($sharedAcrossEmployees) {
+            return $this->upsertSharedForCurrentEmployee(
+                $request,
+                $table,
+                $pegawai,
+                $ownerUser,
+                $allTableRows,
+                $namaCol->id,
+                $deskripsiCol->id,
+                $fileCol->id,
+                $selectedNama,
+                $deskripsiValue,
+                $fileInputKey,
+                $removePaths
+            );
         }
+
+        if (!$targetRow) {
+            $targetRow = $this->findRowByNamaDokumen($allTableRows, $namaCol->id, $selectedNama);
+        }
+
+        $keptFiles = $this->filterRemovedFiles(
+            $targetRow && is_array($targetRow->values) ? ($targetRow->values[$fileCol->id] ?? null) : null,
+            $removePaths
+        );
+
+        $keptFiles = array_merge($keptFiles, $this->storeUploadedFiles($request, $fileInputKey));
 
         $newValues = [
             $namaCol->id => $selectedNama,
@@ -134,16 +130,13 @@ class DynamicDocumentService
             $fileCol->id => DynamicTableRow::formatFilesValue($keptFiles),
         ];
 
-        $collisionRow = $this->findRowByNamaDokumen($tableRows, $namaCol->id, $selectedNama);
+        $collisionRow = $this->findRowByNamaDokumen($allTableRows, $namaCol->id, $selectedNama);
         if ($targetRow && $collisionRow && $collisionRow->id !== $targetRow->id) {
-            if (!empty($keptFiles)) {
-                foreach (DynamicTableRow::extractFilesList($collisionRow->values[$fileCol->id] ?? null) as $oldCollisionFile) {
-                    Storage::disk('public')->delete($oldCollisionFile['file_path']);
-                }
-            } else {
-                $keptFiles = DynamicTableRow::extractFilesList($collisionRow->values[$fileCol->id] ?? null);
-            }
-            $newValues[$fileCol->id] = DynamicTableRow::formatFilesValue($keptFiles);
+            $mergedFiles = array_merge(
+                DynamicTableRow::extractFilesList($collisionRow->values[$fileCol->id] ?? null),
+                $keptFiles
+            );
+            $newValues[$fileCol->id] = DynamicTableRow::formatFilesValue($mergedFiles);
             $collisionRow->update(['values' => $newValues]);
             $targetRow->delete();
             return $collisionRow;
@@ -165,6 +158,213 @@ class DynamicDocumentService
             'values' => $newValues,
             'status' => 'terverifikasi',
         ]);
+    }
+
+    /**
+     * Simpan perubahan pada mode portal bersama:
+     * berkas & deskripsi baru milik penginput tersimpan di baris milik pegawai tersebut sendiri,
+     * sementara penghapusan berkas berlaku pada file mana pun yang tampil di dokumen bersama.
+     */
+    private function upsertSharedForCurrentEmployee(
+        Request $request,
+        DynamicTable $table,
+        ?Pegawai $pegawai,
+        ?User $ownerUser,
+        Collection $allTableRows,
+        int $namaColId,
+        int $deskripsiColId,
+        int $fileColId,
+        string $selectedNama,
+        ?string $deskripsiValue,
+        string $fileInputKey,
+        array $removePaths
+    ): ?DynamicTableRow {
+        $matchingRows = $allTableRows->filter(function ($row) use ($namaColId, $selectedNama) {
+            return is_array($row->values) && trim((string) ($row->values[$namaColId] ?? '')) === $selectedNama;
+        })->values();
+
+        $latestSharedRow = $matchingRows->first();
+        $prevSharedDeskripsi = $latestSharedRow && is_array($latestSharedRow->values)
+            ? (isset($latestSharedRow->values[$deskripsiColId]) && trim((string) $latestSharedRow->values[$deskripsiColId]) !== ''
+                ? trim((string) $latestSharedRow->values[$deskripsiColId])
+                : null)
+            : null;
+
+        $ownerRow = $matchingRows->first(fn($row) => $this->isRowOwnedBy($row, $pegawai, $ownerUser));
+
+        // Terapkan penghapusan file (remove_files) ke baris milik pegawai lain bila ada yang ditandai hapus
+        if (!empty($removePaths)) {
+            foreach ($matchingRows as $mRow) {
+                if ($ownerRow && $mRow->id === $ownerRow->id) {
+                    continue;
+                }
+                if (!is_array($mRow->values)) {
+                    continue;
+                }
+
+                $origFiles = DynamicTableRow::extractFilesList($mRow->values[$fileColId] ?? null);
+                $keptOtherFiles = $this->filterRemovedFiles($mRow->values[$fileColId] ?? null, $removePaths);
+
+                if (count($keptOtherFiles) !== count($origFiles)) {
+                    $otherDesc = isset($mRow->values[$deskripsiColId]) && trim((string) $mRow->values[$deskripsiColId]) !== ''
+                        ? trim((string) $mRow->values[$deskripsiColId])
+                        : null;
+
+                    if (empty($keptOtherFiles) && $otherDesc === null) {
+                        $mRow->delete();
+                    } else {
+                        $mVals = $mRow->values;
+                        $mVals[$fileColId] = DynamicTableRow::formatFilesValue($keptOtherFiles);
+                        $mRow->update(['values' => $mVals]);
+                    }
+                }
+            }
+        }
+
+        $ownerFiles = $this->filterRemovedFiles(
+            $ownerRow && is_array($ownerRow->values) ? ($ownerRow->values[$fileColId] ?? null) : null,
+            $removePaths
+        );
+        $uploadedFiles = $this->storeUploadedFiles($request, $fileInputKey);
+        $ownerFiles = array_merge($ownerFiles, $uploadedFiles);
+
+        $hasNewUpload = !empty($uploadedFiles);
+        $deskripsiChanged = $deskripsiValue !== $prevSharedDeskripsi;
+
+        if ($ownerRow) {
+            if (empty($ownerFiles) && $deskripsiValue === null) {
+                $ownerRow->delete();
+                return null;
+            }
+
+            $ownerRow->update([
+                'values' => [
+                    $namaColId => $selectedNama,
+                    $deskripsiColId => $deskripsiValue,
+                    $fileColId => DynamicTableRow::formatFilesValue($ownerFiles),
+                ],
+                'status' => 'terverifikasi',
+            ]);
+            $ownerRow->touch();
+
+            return $ownerRow;
+        }
+
+        if ($hasNewUpload || ($deskripsiChanged && $deskripsiValue !== null)) {
+            return DynamicTableRow::create([
+                'dynamic_table_id' => $table->id,
+                'user_id' => $pegawai && $pegawai->user ? $pegawai->user->id : $ownerUser?->id,
+                'pegawai_id' => $pegawai?->id,
+                'values' => [
+                    $namaColId => $selectedNama,
+                    $deskripsiColId => $deskripsiValue,
+                    $fileColId => DynamicTableRow::formatFilesValue($ownerFiles),
+                ],
+                'status' => 'terverifikasi',
+            ]);
+        }
+
+        // Jika pegawai lain hanya menghapus deskripsi tanpa mengunggah file baru
+        if ($deskripsiChanged && $deskripsiValue === null && $latestSharedRow && $latestSharedRow->exists) {
+            $latestVals = is_array($latestSharedRow->values) ? $latestSharedRow->values : [];
+            $latestFiles = DynamicTableRow::extractFilesList($latestVals[$fileColId] ?? null);
+            if (empty($latestFiles)) {
+                $latestSharedRow->delete();
+                return null;
+            }
+            $latestVals[$deskripsiColId] = null;
+            $latestSharedRow->update(['values' => $latestVals]);
+            return $latestSharedRow;
+        }
+
+        return $latestSharedRow && $latestSharedRow->exists ? $latestSharedRow : null;
+    }
+
+    /**
+     * Ambil seluruh baris pada suatu tabel dinamis (lintas pegawai untuk mode data bersama).
+     */
+    public function getRowsForTable(int $tableId): Collection
+    {
+        return DynamicTableRow::where('dynamic_table_id', $tableId)
+            ->latest('updated_at')
+            ->latest('id')
+            ->get();
+    }
+
+    /**
+     * Gabungkan baris milik berbagai pegawai menjadi 1 entri bersama per Nama Dokumen
+     * untuk tampilan Portal Pegawai (deskripsi terbaru + seluruh berkas yang diunggah).
+     */
+    public function mergeRowsForSharedPortal(
+        DynamicTable $table,
+        Collection $rows,
+        ?Pegawai $currentPegawai = null,
+        ?User $currentUser = null
+    ): Collection {
+        $namaCol = $table->getNamaDokumenColumn();
+        $deskripsiCol = $table->getDeskripsiColumn();
+        $fileCol = $table->getFileColumn();
+
+        if (!$namaCol) {
+            return $rows;
+        }
+
+        $grouped = [];
+        foreach ($rows as $row) {
+            $name = is_array($row->values) ? trim((string) ($row->values[$namaCol->id] ?? '')) : '';
+            if ($name === '') {
+                continue;
+            }
+            $grouped[$name][] = $row;
+        }
+
+        $merged = collect();
+        foreach ($grouped as $docName => $docRows) {
+            $rowsColl = collect($docRows);
+
+            // Deskripsi diambil dari baris terakhir yang diperbarui
+            $latestRow = $rowsColl->sort(function ($a, $b) {
+                $timeCmp = ($b->updated_at?->timestamp ?? 0) <=> ($a->updated_at?->timestamp ?? 0);
+                return $timeCmp !== 0 ? $timeCmp : ($b->id <=> $a->id);
+            })->first();
+
+            // Berkas digabung secara kronologis dari seluruh pengunggah
+            $chronologicalRows = $rowsColl->sort(function ($a, $b) {
+                $timeCmp = ($a->created_at?->timestamp ?? 0) <=> ($b->created_at?->timestamp ?? 0);
+                return $timeCmp !== 0 ? $timeCmp : ($a->id <=> $b->id);
+            });
+
+            $combinedFiles = [];
+            $seenPaths = [];
+            foreach ($chronologicalRows as $r) {
+                if (!$fileCol || !is_array($r->values)) {
+                    continue;
+                }
+                foreach (DynamicTableRow::extractFilesList($r->values[$fileCol->id] ?? null) as $fileItem) {
+                    $path = $fileItem['file_path'] ?? '';
+                    if ($path !== '' && !isset($seenPaths[$path])) {
+                        $seenPaths[$path] = true;
+                        $combinedFiles[] = $fileItem;
+                    }
+                }
+            }
+
+            $ownerRow = $rowsColl->first(fn($r) => $this->isRowOwnedBy($r, $currentPegawai, $currentUser));
+            $primaryRow = $ownerRow ?? $latestRow;
+
+            $mergedRow = $primaryRow->replicate();
+            $mergedRow->id = $primaryRow->id;
+            $mergedRow->exists = true;
+            $mergedRow->values = [
+                $namaCol->id => $docName,
+                $deskripsiCol?->id => ($deskripsiCol && is_array($latestRow->values)) ? ($latestRow->values[$deskripsiCol->id] ?? null) : null,
+                $fileCol?->id => $fileCol ? DynamicTableRow::formatFilesValue($combinedFiles) : null,
+            ];
+
+            $merged->push($mergedRow);
+        }
+
+        return $merged;
     }
 
     /**
@@ -268,6 +468,64 @@ class DynamicDocumentService
             $name = is_array($row->values) ? trim((string) ($row->values[$namaCol->id] ?? '')) : '';
             return $orderIndex[$name] ?? PHP_INT_MAX;
         })->values();
+    }
+
+    private function isRowOwnedBy(DynamicTableRow $row, ?Pegawai $pegawai, ?User $ownerUser): bool
+    {
+        if ($pegawai && $row->pegawai_id !== null && (int) $row->pegawai_id === (int) $pegawai->id) {
+            return true;
+        }
+
+        if ($ownerUser && $row->user_id !== null && (int) $row->user_id === (int) $ownerUser->id) {
+            return true;
+        }
+
+        if ($pegawai && $pegawai->user && $row->user_id !== null && (int) $row->user_id === (int) $pegawai->user->id) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private function filterRemovedFiles($rawValue, array $removePaths): array
+    {
+        $kept = [];
+        foreach (DynamicTableRow::extractFilesList($rawValue) as $item) {
+            if (in_array($item['file_path'], $removePaths, true)) {
+                Storage::disk('public')->delete($item['file_path']);
+            } else {
+                $kept[] = $item;
+            }
+        }
+
+        return $kept;
+    }
+
+    private function storeUploadedFiles(Request $request, string $fileInputKey): array
+    {
+        if (!$request->hasFile($fileInputKey)) {
+            return [];
+        }
+
+        $uploaded = $request->file($fileInputKey);
+        $fileList = is_array($uploaded) ? $uploaded : [$uploaded];
+        $stored = [];
+
+        foreach ($fileList as $file) {
+            $sizeBytes = $file->getSize();
+            $sizeFormatted = $sizeBytes >= 1048576
+                ? number_format($sizeBytes / 1048576, 1) . ' MB'
+                : number_format($sizeBytes / 1024, 0) . ' KB';
+
+            $path = $file->store('dokumen', 'public');
+            $stored[] = [
+                'original_name' => $file->getClientOriginalName(),
+                'file_path' => $path,
+                'file_size' => $sizeFormatted,
+            ];
+        }
+
+        return $stored;
     }
 
     private function resolveTargetRow(Request $request, Collection $tableRows, int $namaColId): ?DynamicTableRow
