@@ -77,7 +77,14 @@ class AuthProtectionTest extends TestCase
         ]);
 
         // 3. Halaman aplikasi dapat diakses setelah login
-        $this->get('/dashboard')->assertOk();
+        $dashboardRes = $this->get('/dashboard');
+        $dashboardRes->assertOk();
+        $dashboardRes->assertSee('id="genderDonutChart"', false);
+        $dashboardRes->assertSee('id="ageDistributionChart"', false);
+        $this->assertSame(10, substr_count($dashboardRes->getContent(), 'class="js-animated-bar'));
+        $dashboardRes->assertSee('data-target-width="', false);
+        $dashboardRes->assertDontSee('$genderStats', false);
+        $dashboardRes->assertDontSee('$ageStats', false);
         $this->get('/pegawai')->assertOk();
         $this->get('/master-data')->assertOk();
         $this->get('/tabel-user')->assertOk();

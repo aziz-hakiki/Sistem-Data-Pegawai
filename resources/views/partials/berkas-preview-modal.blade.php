@@ -90,7 +90,7 @@
                         </p>
                         <a
                             :href="previewModal.url"
-                            :download="previewModal.name"
+                            :download="previewModal.downloadName || previewModal.name"
                             class="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0e578c] hover:bg-[#0b4670] text-white text-xs font-semibold shadow-xs transition cursor-pointer">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -105,7 +105,7 @@
             <div class="px-6 py-3.5 bg-white border-t border-slate-100 flex items-center justify-end gap-2.5">
                 <a
                     :href="previewModal.url"
-                    :download="previewModal.name"
+                    :download="previewModal.downloadName || previewModal.name"
                     class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0e578c] hover:bg-[#0b4670] text-white text-xs font-semibold shadow-xs transition cursor-pointer">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -132,6 +132,7 @@
                 open: false,
                 url: '',
                 name: '',
+                downloadName: '',
                 size: '',
                 type: 'other',
             },
@@ -151,18 +152,30 @@
                 return 'other';
             },
 
-            openPreviewModal(url, name = '', size = '') {
-                const resolvedName = name || (url ? url.split('/').pop() : 'Berkas');
+            openPreviewModal(url, name = '', size = '', originalName = '') {
+                const fallbackName = originalName || (url ? url.split('/').pop() : 'Berkas');
+                const resolvedName = (name || '').trim() || fallbackName;
+                const getExt = (value) => {
+                    const clean = (value || '').split('?')[0].split('#')[0].trim().toLowerCase();
+                    return clean.includes('.') ? clean.split('.').pop() : '';
+                };
+                const ext = getExt(originalName) || getExt(url);
+                const resolvedDownloadName = (ext && !resolvedName.toLowerCase().endsWith('.' + ext))
+                    ? `${resolvedName}.${ext}`
+                    : resolvedName;
+
                 this.previewModal.url = url || '';
                 this.previewModal.name = resolvedName;
+                this.previewModal.downloadName = resolvedDownloadName;
                 this.previewModal.size = size || '';
-                this.previewModal.type = this.detectPreviewType(url, resolvedName);
+                this.previewModal.type = this.detectPreviewType(url, fallbackName);
                 this.previewModal.open = true;
             },
 
             closePreviewModal() {
                 this.previewModal.open = false;
                 this.previewModal.url = '';
+                this.previewModal.downloadName = '';
             },
         };
     }

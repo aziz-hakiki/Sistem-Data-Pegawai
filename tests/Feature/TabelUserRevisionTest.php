@@ -240,6 +240,10 @@ class TabelUserRevisionTest extends TestCase
         $portalView->assertSee('openPreviewModal(', false);
         $portalView->assertSee('openPreviewModal(storageBaseUrl', false);
         $portalView->assertSee('createBerkasPreviewState', false);
+        $portalView->assertSee('kolom_file_name_', false);
+        $portalView->assertSee('<template x-if="modalMode === \'add\'">', false);
+        $portalView->assertSee('sm:grid-cols-2', false);
+        $portalView->assertDontSee('hover:underline', false);
         $portalView->assertDontSee('target="_blank"', false);
         $portalView->assertSee('SK CPNS');
         $portalView->assertSee('Deskripsi CPNS revisi');
@@ -347,6 +351,10 @@ class TabelUserRevisionTest extends TestCase
         $showRes->assertSee('openPreviewModal(', false);
         $showRes->assertSee('openPreviewModal(storageBaseUrl', false);
         $showRes->assertSee('createBerkasPreviewState', false);
+        $showRes->assertSee('kolom_file_name_', false);
+        $showRes->assertSee('<template x-if="modalMode === \'add\'">', false);
+        $showRes->assertSee('sm:grid-cols-2', false);
+        $showRes->assertDontSee('hover:underline', false);
         $showRes->assertDontSee('target="_blank"', false);
         $showRes->assertDontSee('return confirm(', false);
         $showRes->assertSee('Sertifikat A');
@@ -550,5 +558,100 @@ class TabelUserRevisionTest extends TestCase
         $this->assertCount(1, $rows);
         $files = DynamicTableRow::extractFilesList($rows->first()->values[$fileColId]);
         $this->assertSame(['rkakl-1.pdf', 'rkakl-2.pdf', 'rkakl-3.pdf'], array_column($files, 'original_name'));
+    }
+
+    public function test_custom_file_name_is_optional_displayed_on_left_and_editable_in_portal_and_admin(): void
+    {
+        Storage::fake('public');
+        $admin = $this->createAdmin();
+        [$pegawaiA, $userA] = $this->createPegawaiAccount('199404042020011004');
+        [$pegawaiB, $userB] = $this->createPegawaiAccount('199505052020012005');
+
+        $table = DynamicTable::create([
+            'nama' => 'Dokumen Custom Nama',
+            'is_active' => true,
+            'urutan' => 1,
+        ]);
+        $cols = $table->syncCanonicalColumns(['SK Pengangkatan']);
+        $namaColId = $cols['nama']->id;
+        $deskripsiColId = $cols['deskripsi']->id;
+        $fileColId = $cols['file']->id;
+
+        // 1. Pegawai A mengunggah file dengan Nama File kustom
+        $this->actingAs($userA)->post(route('portal.dokumen.upload'), [
+            'dynamic_table_id' => $table->id,
+            'kolom' => [
+                $namaColId => 'SK Pengangkatan',
+                $deskripsiColId => 'Dokumen resmi',
+            ],
+            "kolom_file_name_{$fileColId}" => 'SK CPNS Resmi 2020',
+            "kolom_file_{$fileColId}" => UploadedFile::fake()->create('scan-001.pdf', 250, 'application/pdf'),
+        ])->assertRedirect(route('portal.dokumen'));
+
+        // 2. Pegawai B mengunggah file TANPA mengisi Nama File -> fallback pakai original_name
+        $this->actingAs($userB)->post(route('portal.dokumen.upload'), [
+            'dynamic_table_id' => $table->id,
+            'kolom' => [
+                $namaColId => 'SK Pengangkatan',
+                $deskripsiColId => 'Dokumen resmi',
+            ],
+            "kolom_file_name_{$fileColId}" => '',
+            "kolom_file_{$fileColId}" => UploadedFile::fake()->create('lampiran-b.pdf', 250, 'application/pdf'),
+        ])->assertRedirect(route('portal.dokumen'));
+
+        $portalRes = $this->actingAs($userA)->get(route('portal.dokumen'));
+        $portalRes->assertOk();
+        $portalRes->assertSee('title="SK CPNS Resmi 2020"', false);
+        $portalRes->assertSee('title="lampiran-b.pdf"', false);
+        $portalRes->assertDontSee('title="scan-001.pdf"', false);
+
+        // 3. Rename berkas yang sudah ada lewat Edit di Portal Pegawai (oleh Pegawai B)
+        $rowA = DynamicTableRow::where('pegawai_id', $pegawaiA->id)->firstOrFail();
+        $rowB = DynamicTableRow::where('pegawai_id', $pegawaiB->id)->firstOrFail();
+        $fileA = DynamicTableRow::extractFilesList($rowA->values[$fileColId])[0];
+        $fileB = DynamicTableRow::extractFilesList($rowB->values[$fileColId])[0];
+
+        $this->actingAs($userB)->post(route('portal.dokumen.upload'), [
+            'dynamic_table_id' => $table->id,
+            'row_id' => $rowB->id,
+            'kolom' => [
+                $namaColId => 'SK Pengangkatan',
+                $deskripsiColId => 'Dokumen resmi',
+            ],
+            'existing_file_paths' => [
+                $fileColId => [$fileA['file_path'], $fileB['file_path']],
+            ],
+            'existing_file_names' => [
+                $fileColId => ['SK CPNS Revisi', 'Lampiran Pegawai B'],
+            ],
+        ])->assertRedirect(route('portal.dokumen'));
+
+        $rowA->refresh();
+        $rowB->refresh();
+        $this->assertSame('SK CPNS Revisi', DynamicTableRow::extractFilesList($rowA->values[$fileColId])[0]['custom_name']);
+        $this->assertSame('Lampiran Pegawai B', DynamicTableRow::extractFilesList($rowB->values[$fileColId])[0]['custom_name']);
+
+        // 4. Admin menambah file dengan Nama File kustom & mengubah nama file yang sudah ada
+        $this->actingAs($admin)->put(route('verifikasi-dokumen.update', $pegawaiA->id), [
+            'dynamic_table_id' => $table->id,
+            'row_id' => $rowA->id,
+            'kolom' => [
+                $namaColId => 'SK Pengangkatan',
+                $deskripsiColId => 'Dokumen resmi',
+            ],
+            'existing_file_paths' => [
+                $fileColId => [$fileA['file_path']],
+            ],
+            'existing_file_names' => [
+                $fileColId => [''],
+            ],
+            "kolom_file_name_{$fileColId}" => 'Berkas Tambahan Admin',
+            "kolom_file_{$fileColId}" => UploadedFile::fake()->create('extra-admin.pdf', 150, 'application/pdf'),
+        ])->assertRedirect(route('verifikasi-dokumen.show', $pegawaiA->id));
+
+        $adminView = $this->actingAs($admin)->get(route('verifikasi-dokumen.show', $pegawaiA->id));
+        $adminView->assertOk();
+        $adminView->assertSee('title="scan-001.pdf"', false); // dikosongkan -> kembali ke original_name
+        $adminView->assertSee('title="Berkas Tambahan Admin"', false);
     }
 }

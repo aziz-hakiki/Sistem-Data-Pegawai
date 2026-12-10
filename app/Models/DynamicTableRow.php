@@ -76,6 +76,20 @@ class DynamicTableRow extends Model
     }
 
     /**
+     * Ambil nama tampilan berkas (nama input kustom jika ada, atau nama asli file).
+     */
+    public static function resolveFileDisplayName(array $file): string
+    {
+        $customName = trim((string) ($file['custom_name'] ?? ''));
+        if ($customName !== '') {
+            return $customName;
+        }
+
+        $originalName = trim((string) ($file['original_name'] ?? ''));
+        return $originalName !== '' ? $originalName : 'Lihat Berkas';
+    }
+
+    /**
      * Ambil daftar berkas untuk kolom tertentu pada baris ini.
      */
     public function getFilesForColumn(?int $colId): array

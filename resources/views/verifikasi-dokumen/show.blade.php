@@ -218,7 +218,7 @@
                         <!-- 6b. Tombol Hapus (Sejajar per Nama Dokumen, Icon-only dengan Pop-up Konfirmasi) -->
                         <td class="py-4 pl-1 pr-4 text-center align-top w-10">
                             @php
-                            $firstFileName = $rowFiles[0]['original_name'] ?? '';
+                            $firstFileName = !empty($rowFiles) ? \App\Models\DynamicTableRow::resolveFileDisplayName($rowFiles[0]) : '';
                             @endphp
                             <button
                                 type="button"
@@ -415,53 +415,64 @@
                                 <label class="block text-xs font-semibold text-slate-700">
                                     File
                                 </label>
-                                <span class="text-[10px] text-slate-500 font-semibold">Maks. {{ $maxFileMb }} MB</span>
+                                <span x-show="modalMode === 'add'" class="text-[10px] text-slate-500 font-semibold">Maks. {{ $maxFileMb }} MB</span>
                             </div>
 
-                            <!-- Berkas Terunggah Saat Ini (Dengan Tombol Hapus Icon-Only) -->
+                            <!-- Berkas Terunggah Saat Ini (Dengan Rename, Preview Icon & Tombol Hapus) -->
                             <template x-if="editFiles.length > 0">
-                                <div class="space-y-2 mb-2.5">
+                                <div class="space-y-2 mb-3">
                                     <p class="text-[11px] font-medium text-slate-500">Berkas terunggah saat ini:</p>
                                     <template x-for="(file, idx) in editFiles" :key="file.file_path + '-' + idx">
                                         <div
                                             class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg border transition duration-150"
                                             :class="file.markedForDelete ? 'border-rose-200 bg-rose-50/70' : 'border-slate-200/90 bg-slate-50/70'">
-                                            <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                                                <div
-                                                    class="w-6 h-6 rounded-md flex items-center justify-center shrink-0"
-                                                    :class="file.markedForDelete ? 'bg-rose-100 text-rose-500' : 'bg-[#0e578c]/10 text-[#0e578c]'">
-                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                                    </svg>
-                                                </div>
-                                                <div class="min-w-0 flex-1">
-                                                    <a
-                                                        :href="storageBaseUrl + '/' + file.file_path"
-                                                        @click.prevent="openPreviewModal(storageBaseUrl + '/' + file.file_path, file.original_name, file.file_size || '')"
-                                                        class="block text-xs font-medium truncate cursor-pointer"
-                                                        :class="file.markedForDelete ? 'line-through text-rose-500' : 'text-[#0e578c] hover:text-[#0b4670]'"
-                                                        :title="file.original_name"
-                                                        x-text="file.original_name"></a>
-                                                    <div class="flex items-center gap-2 mt-0.5">
-                                                        <span x-show="file.file_size" class="text-[10px] text-slate-400" x-text="file.file_size"></span>
-                                                        <span x-show="file.markedForDelete" class="text-[10px] font-semibold text-rose-600">Akan dihapus saat disimpan</span>
-                                                    </div>
+                                            <div class="min-w-0 flex-1 space-y-1">
+                                                <input
+                                                    type="hidden"
+                                                    :name="currentFileColId() ? ('existing_file_paths[' + currentFileColId() + '][' + idx + ']') : ''"
+                                                    :value="file.file_path"
+                                                    :disabled="!currentFileColId()">
+                                                <input
+                                                    type="text"
+                                                    :name="currentFileColId() ? ('existing_file_names[' + currentFileColId() + '][' + idx + ']') : ''"
+                                                    x-model="file.custom_name"
+                                                    :disabled="!currentFileColId() || file.markedForDelete"
+                                                    maxlength="255"
+                                                    :placeholder="file.original_name"
+                                                    class="w-full h-8 px-2.5 text-xs rounded-md border border-slate-200 bg-white text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent transition"
+                                                    :class="file.markedForDelete ? 'line-through text-rose-500 bg-rose-50/50' : ''">
+                                                <div class="flex items-center gap-2 text-[10px]">
+                                                    <span class="text-slate-400 truncate" :title="file.original_name" x-text="'File: ' + file.original_name"></span>
+                                                    <span x-show="file.file_size" class="text-slate-400 shrink-0" x-text="'(' + file.file_size + ')'"></span>
+                                                    <span x-show="file.markedForDelete" class="font-semibold text-rose-600 shrink-0">Akan dihapus saat disimpan</span>
                                                 </div>
                                             </div>
 
-                                            <button
-                                                type="button"
-                                                @click="file.markedForDelete = !file.markedForDelete"
-                                                class="shrink-0 inline-flex items-center justify-center p-1.5 rounded-md border transition cursor-pointer"
-                                                :class="file.markedForDelete ? 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100' : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'"
-                                                :title="file.markedForDelete ? 'Batalkan hapus berkas' : 'Hapus berkas ini'">
-                                                <svg x-show="!file.markedForDelete" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                </svg>
-                                                <svg x-show="file.markedForDelete" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                                                </svg>
-                                            </button>
+                                            <div class="flex items-center gap-1.5 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    @click="openPreviewModal(storageBaseUrl + '/' + file.file_path, file.custom_name || file.original_name, file.file_size || '', file.original_name)"
+                                                    class="w-8 h-8 rounded-lg border border-[#0e578c]/25 bg-sky-50/80 text-[#0e578c] hover:bg-[#0e578c] hover:text-white hover:border-[#0e578c] flex items-center justify-center transition cursor-pointer"
+                                                    :title="'Lihat ' + (file.custom_name || file.original_name)">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                                    </svg>
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    @click="file.markedForDelete = !file.markedForDelete"
+                                                    class="w-8 h-8 inline-flex items-center justify-center rounded-lg border transition cursor-pointer"
+                                                    :class="file.markedForDelete ? 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100' : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'"
+                                                    :title="file.markedForDelete ? 'Batalkan hapus berkas' : 'Hapus berkas ini'">
+                                                    <svg x-show="!file.markedForDelete" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                    </svg>
+                                                    <svg x-show="file.markedForDelete" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                                                    </svg>
+                                                </button>
+                                            </div>
 
                                             <input
                                                 type="hidden"
@@ -473,18 +484,46 @@
                                 </div>
                             </template>
 
-                            <!-- Input Unggah 1 Berkas Baru -->
-                            <div class="relative w-full h-10 flex items-center px-2.5 border border-slate-300 rounded-lg bg-white shadow-2xs focus-within:ring-2 focus-within:ring-[#0e578c] focus-within:border-transparent transition">
-                                <input
-                                    type="file"
-                                    :name="currentFileColId() ? ('kolom_file_' + currentFileColId()) : ''"
-                                    :disabled="!currentFileColId()"
-                                    @change="validateFileSize($event)"
-                                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
-                                    class="w-full text-xs text-slate-600 file:mr-2.5 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[#0e578c]/10 file:text-[#0e578c] hover:file:bg-[#0e578c]/20 file:cursor-pointer cursor-pointer focus:outline-none">
-                            </div>
-                            <p x-show="fileSizeError" x-text="fileSizeError" class="text-[11px] font-semibold text-rose-600"></p>
-                            <p class="text-[11px] text-slate-400">Pilih 1 berkas (PDF, JPG, PNG, DOC/DOCX, XLS/XLSX, maks. {{ $maxFileMb }} MB). Jika nama dokumen sudah memiliki berkas, berkas baru akan ditambahkan ke daftar berkas yang sudah ada.</p>
+                            <p x-show="modalMode === 'edit' && editFiles.length === 0" class="text-[11px] text-slate-400 italic">
+                                Belum ada berkas terunggah untuk dokumen ini.
+                            </p>
+
+                            <!-- Input Nama File (Kiri) & Choose File (Kanan) Hanya Saat Tambah Dokumen -->
+                            <template x-if="modalMode === 'add'">
+                                <div class="space-y-1.5">
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                                        <div>
+                                            <label class="block text-[11px] font-medium text-slate-600 mb-1">
+                                                Nama File <span class="text-slate-400 font-normal">(opsional)</span>
+                                            </label>
+                                            <input
+                                                type="text"
+                                                :name="currentFileColId() ? ('kolom_file_name_' + currentFileColId()) : ''"
+                                                x-model="newFileName"
+                                                :disabled="!currentFileColId()"
+                                                maxlength="255"
+                                                placeholder="Masukkan nama file (opsional)..."
+                                                class="w-full h-10 px-3 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent bg-white text-slate-800 placeholder:text-slate-400 transition shadow-2xs">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-medium text-slate-600 mb-1">
+                                                Pilih Berkas
+                                            </label>
+                                            <div class="relative w-full h-10 flex items-center px-2.5 border border-slate-300 rounded-lg bg-white shadow-2xs focus-within:ring-2 focus-within:ring-[#0e578c] focus-within:border-transparent transition">
+                                                <input
+                                                    type="file"
+                                                    :name="currentFileColId() ? ('kolom_file_' + currentFileColId()) : ''"
+                                                    :disabled="!currentFileColId()"
+                                                    @change="validateFileSize($event)"
+                                                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
+                                                    class="w-full text-xs text-slate-600 file:mr-2.5 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[#0e578c]/10 file:text-[#0e578c] hover:file:bg-[#0e578c]/20 file:cursor-pointer cursor-pointer focus:outline-none">
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <p x-show="fileSizeError" x-text="fileSizeError" class="text-[11px] font-semibold text-rose-600"></p>
+                                    <p class="text-[11px] text-slate-400">Pilih 1 berkas (PDF, JPG, PNG, DOC/DOCX, XLS/XLSX, maks. {{ $maxFileMb }} MB). Jika Nama File dikosongkan, otomatis memakai nama asli file yang diunggah.</p>
+                                </div>
+                            </template>
                         </div>
                     </div>
 
@@ -582,6 +621,7 @@
             editNamaDokumen: '',
             editDeskripsi: '',
             editFiles: [],
+            newFileName: '',
             fileSizeError: '',
 
             confirmDeleteRow(actionUrl, namaDokumen, fileName = '') {
@@ -632,6 +672,7 @@
 
             resetFileInputs() {
                 this.fileSizeError = '';
+                this.newFileName = '';
                 this.$nextTick(() => {
                     if (this.$refs.editForm) {
                         this.$refs.editForm.querySelectorAll('input[type="file"]').forEach(el => {

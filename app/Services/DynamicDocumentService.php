@@ -53,16 +53,26 @@ class DynamicDocumentService
         $namaInputKey = "kolom.{$namaCol->id}";
         $deskripsiInputKey = "kolom.{$deskripsiCol->id}";
         $fileInputKey = "kolom_file_{$fileCol->id}";
+        $fileNameInputKey = "kolom_file_name_{$fileCol->id}";
+        $existingPathsInputKey = "existing_file_paths.{$fileCol->id}";
+        $existingNamesInputKey = "existing_file_names.{$fileCol->id}";
 
         $rules = [
             $namaInputKey => ['required', 'string', Rule::in($allowedNames)],
             $deskripsiInputKey => ['nullable', 'string', 'max:5000'],
+            $fileNameInputKey => ['nullable', 'string', 'max:255'],
+            $existingPathsInputKey => ['nullable', 'array'],
+            "{$existingPathsInputKey}.*" => ['nullable', 'string'],
+            $existingNamesInputKey => ['nullable', 'array'],
+            "{$existingNamesInputKey}.*" => ['nullable', 'string', 'max:255'],
         ];
 
         $messages = [
             "{$namaInputKey}.required" => 'Nama dokumen wajib dipilih.',
             "{$namaInputKey}.in" => 'Nama dokumen yang dipilih tidak valid untuk tabel ini.',
             "{$deskripsiInputKey}.max" => 'Deskripsi maksimal 5.000 karakter.',
+            "{$fileNameInputKey}.max" => 'Nama file maksimal 255 karakter.',
+            "{$existingNamesInputKey}.*.max" => 'Nama file maksimal 255 karakter.',
             "{$fileInputKey}.mimes" => 'Format berkas harus PDF, JPG, PNG, DOC/DOCX, atau XLS/XLSX.',
             "{$fileInputKey}.max" => 'Ukuran berkas maksimal ' . DynamicTableColumn::MAX_FILE_SIZE_MB . ' MB.',
             "{$fileInputKey}.*.mimes" => 'Format berkas harus PDF, JPG, PNG, DOC/DOCX, atau XLS/XLSX.',
@@ -96,6 +106,12 @@ class DynamicDocumentService
             ? array_values(array_filter(array_map('strval', $removePathsRaw)))
             : [];
 
+        $newFileCustomName = trim((string) $request->input($fileNameInputKey, ''));
+        $renameMap = $this->buildRenameMap(
+            $request->input($existingPathsInputKey, []),
+            $request->input($existingNamesInputKey, [])
+        );
+
         if ($sharedAcrossEmployees) {
             return $this->upsertSharedForCurrentEmployee(
                 $request,
@@ -109,7 +125,9 @@ class DynamicDocumentService
                 $selectedNama,
                 $deskripsiValue,
                 $fileInputKey,
-                $removePaths
+                $removePaths,
+                $newFileCustomName,
+                $renameMap
             );
         }
 
@@ -121,8 +139,9 @@ class DynamicDocumentService
             $targetRow && is_array($targetRow->values) ? ($targetRow->values[$fileCol->id] ?? null) : null,
             $removePaths
         );
+        $keptFiles = $this->applyCustomFileNames($keptFiles, $renameMap);
 
-        $keptFiles = array_merge($keptFiles, $this->storeUploadedFiles($request, $fileInputKey));
+        $keptFiles = array_merge($keptFiles, $this->storeUploadedFiles($request, $fileInputKey, $newFileCustomName));
 
         $newValues = [
             $namaCol->id => $selectedNama,
@@ -177,7 +196,9 @@ class DynamicDocumentService
         string $selectedNama,
         ?string $deskripsiValue,
         string $fileInputKey,
-        array $removePaths
+        array $removePaths,
+        string $newFileCustomName = '',
+        array $renameMap = []
     ): ?DynamicTableRow {
         $matchingRows = $allTableRows->filter(function ($row) use ($namaColId, $selectedNama) {
             return is_array($row->values) && trim((string) ($row->values[$namaColId] ?? '')) === $selectedNama;
@@ -192,8 +213,8 @@ class DynamicDocumentService
 
         $ownerRow = $matchingRows->first(fn($row) => $this->isRowOwnedBy($row, $pegawai, $ownerUser));
 
-        // Terapkan penghapusan file (remove_files) ke baris milik pegawai lain bila ada yang ditandai hapus
-        if (!empty($removePaths)) {
+        // Terapkan penghapusan & pembaruan nama file ke baris milik pegawai lain bila ada
+        if (!empty($removePaths) || !empty($renameMap)) {
             foreach ($matchingRows as $mRow) {
                 if ($ownerRow && $mRow->id === $ownerRow->id) {
                     continue;
@@ -203,18 +224,21 @@ class DynamicDocumentService
                 }
 
                 $origFiles = DynamicTableRow::extractFilesList($mRow->values[$fileColId] ?? null);
-                $keptOtherFiles = $this->filterRemovedFiles($mRow->values[$fileColId] ?? null, $removePaths);
+                $keptOtherFiles = !empty($removePaths)
+                    ? $this->filterRemovedFiles($mRow->values[$fileColId] ?? null, $removePaths)
+                    : $origFiles;
+                $renamedOtherFiles = $this->applyCustomFileNames($keptOtherFiles, $renameMap);
 
-                if (count($keptOtherFiles) !== count($origFiles)) {
+                if (count($keptOtherFiles) !== count($origFiles) || $renamedOtherFiles !== $origFiles) {
                     $otherDesc = isset($mRow->values[$deskripsiColId]) && trim((string) $mRow->values[$deskripsiColId]) !== ''
                         ? trim((string) $mRow->values[$deskripsiColId])
                         : null;
 
-                    if (empty($keptOtherFiles) && $otherDesc === null) {
+                    if (empty($renamedOtherFiles) && $otherDesc === null) {
                         $mRow->delete();
                     } else {
                         $mVals = $mRow->values;
-                        $mVals[$fileColId] = DynamicTableRow::formatFilesValue($keptOtherFiles);
+                        $mVals[$fileColId] = DynamicTableRow::formatFilesValue($renamedOtherFiles);
                         $mRow->update(['values' => $mVals]);
                     }
                 }
@@ -225,7 +249,8 @@ class DynamicDocumentService
             $ownerRow && is_array($ownerRow->values) ? ($ownerRow->values[$fileColId] ?? null) : null,
             $removePaths
         );
-        $uploadedFiles = $this->storeUploadedFiles($request, $fileInputKey);
+        $ownerFiles = $this->applyCustomFileNames($ownerFiles, $renameMap);
+        $uploadedFiles = $this->storeUploadedFiles($request, $fileInputKey, $newFileCustomName);
         $ownerFiles = array_merge($ownerFiles, $uploadedFiles);
 
         $hasNewUpload = !empty($uploadedFiles);
@@ -415,6 +440,8 @@ class DynamicDocumentService
                     $totalFilesCount++;
                     $formattedFiles[] = [
                         'original_name' => $item['original_name'] ?? basename($item['file_path']),
+                        'custom_name' => $item['custom_name'] ?? '',
+                        'display_name' => DynamicTableRow::resolveFileDisplayName($item),
                         'file_path' => $item['file_path'],
                         'file_size' => $item['file_size'] ?? null,
                         'markedForDelete' => false,
@@ -501,7 +528,46 @@ class DynamicDocumentService
         return $kept;
     }
 
-    private function storeUploadedFiles(Request $request, string $fileInputKey): array
+    private function buildRenameMap($paths, $names): array
+    {
+        if (!is_array($paths) || !is_array($names)) {
+            return [];
+        }
+
+        $map = [];
+        foreach ($paths as $idx => $path) {
+            $cleanPath = trim((string) $path);
+            if ($cleanPath !== '' && array_key_exists($idx, $names)) {
+                $map[$cleanPath] = trim((string) ($names[$idx] ?? ''));
+            }
+        }
+
+        return $map;
+    }
+
+    private function applyCustomFileNames(array $files, array $renameMap): array
+    {
+        if (empty($renameMap)) {
+            return $files;
+        }
+
+        foreach ($files as &$file) {
+            $path = $file['file_path'] ?? '';
+            if ($path !== '' && array_key_exists($path, $renameMap)) {
+                $newName = $renameMap[$path];
+                if ($newName !== '') {
+                    $file['custom_name'] = $newName;
+                } else {
+                    unset($file['custom_name']);
+                }
+            }
+        }
+        unset($file);
+
+        return $files;
+    }
+
+    private function storeUploadedFiles(Request $request, string $fileInputKey, string $customName = ''): array
     {
         if (!$request->hasFile($fileInputKey)) {
             return [];
@@ -518,11 +584,15 @@ class DynamicDocumentService
                 : number_format($sizeBytes / 1024, 0) . ' KB';
 
             $path = $file->store('dokumen', 'public');
-            $stored[] = [
+            $item = [
                 'original_name' => $file->getClientOriginalName(),
                 'file_path' => $path,
                 'file_size' => $sizeFormatted,
             ];
+            if ($customName !== '') {
+                $item['custom_name'] = $customName;
+            }
+            $stored[] = $item;
         }
 
         return $stored;
