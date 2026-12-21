@@ -186,6 +186,7 @@
                         <th class="py-3 px-3 min-w-[240px]">Jabatan</th>
                         <th class="py-3 px-3 min-w-[110px]">TMT Jabatan</th>
                         <th class="py-3 px-3 min-w-[220px]">Unit Kerja</th>
+                        <th class="py-3 px-3 min-w-[160px]">Jabatan Unit Kerja</th>
                         <th class="py-3 px-3 min-w-[220px]">Unit Kantor</th>
                         <th class="py-3 px-3 min-w-[220px]">Eselon I</th>
                         <th class="py-3 px-3 text-center min-w-[100px]">Jenis</th>
@@ -255,6 +256,16 @@
                         <!-- 13. Unit Kerja -->
                         <td class="py-3.5 px-3 text-slate-700 max-w-xs truncate" title="{{ $pegawai->unit_kerja }}">
                             {{ $pegawai->unit_kerja ?: '-' }}
+                        </td>
+                        <!-- 13b. Jabatan Unit Kerja -->
+                        <td class="py-3.5 px-3 text-slate-700">
+                            @if($pegawai->jabatan_unit_kerja)
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                {{ $pegawai->jabatan_unit_kerja }}
+                            </span>
+                            @else
+                            <span class="text-slate-400">-</span>
+                            @endif
                         </td>
                         <!-- 14. Unit Kantor -->
                         <td class="py-3.5 px-3 text-slate-700 max-w-xs truncate" title="{{ $pegawai->unit_kantor }}">
@@ -367,7 +378,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="26" class="py-12 text-center text-slate-400">
+                        <td colspan="27" class="py-12 text-center text-slate-400">
                             Tidak ditemukan data pegawai dengan kriteria filter tersebut.
                         </td>
                     </tr>
@@ -472,6 +483,10 @@
                         <div>
                             <span class="text-slate-400 block text-[10px] uppercase font-semibold">Unit Kerja</span>
                             <span class="font-semibold text-slate-800" x-text="selectedPegawai?.unit_kerja || '-'"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Jabatan Unit Kerja</span>
+                            <span class="font-semibold text-slate-800" x-text="selectedPegawai?.jabatan_unit_kerja || '-'"></span>
                         </div>
                         <div>
                             <span class="text-slate-400 block text-[10px] uppercase font-semibold">Unit Kantor</span>
@@ -681,6 +696,22 @@
                                 @endforeach
                             </select>
                         </div>
+                        <div class="sm:col-span-2">
+                            <label class="block font-semibold mb-1">
+                                Jabatan Unit Kerja
+                                <!-- <span class="text-[10px] text-slate-400 font-normal">(Opsional — khusus pegawai tertentu / verifikator)</span> -->
+                            </label>
+                            <select name="jabatan_unit_kerja" x-model="formData.jabatan_unit_kerja" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100">
+                                <option value="">-- Tidak Memilih (Bukan Pejabat Unit Kerja) --</option>
+                                <option
+                                    x-show="formData.jabatan_unit_kerja && !@js($jabatanUnitKerjaList).includes(formData.jabatan_unit_kerja)"
+                                    :value="formData.jabatan_unit_kerja"
+                                    x-text="formData.jabatan_unit_kerja"></option>
+                                @foreach($jabatanUnitKerjaList as $juk)
+                                <option value="{{ $juk }}">{{ $juk }}</option>
+                                @endforeach
+                            </select>
+                        </div>
                         <div>
                             <label class="block font-semibold mb-1">Status Kepegawaian *</label>
                             <select name="status" x-model="formData.status" @change="handleStatusChange()" required class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white">
@@ -765,6 +796,7 @@
                 jabatan: '',
                 gol: 'III/a',
                 unit_kerja: 'Bagian Umum',
+                jabatan_unit_kerja: '',
                 status: 'PNS',
                 usia: 30,
                 tingkat_pendidikan: 'S-1',
@@ -790,6 +822,7 @@
                     jabatan: '',
                     gol: 'III/a',
                     unit_kerja: 'Bagian Umum',
+                    jabatan_unit_kerja: '',
                     status: 'PNS',
                     usia: 30,
                     tingkat_pendidikan: 'S-1',
@@ -812,6 +845,7 @@
                     jabatan: item.jabatan || '',
                     gol: item.gol || '',
                     unit_kerja: item.unit_kerja || 'Bagian Umum',
+                    jabatan_unit_kerja: item.jabatan_unit_kerja || '',
                     status: item.status || 'PNS',
                     usia: item.usia || '',
                     tingkat_pendidikan: item.tingkat_pendidikan || 'S-1',

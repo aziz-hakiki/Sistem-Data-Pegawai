@@ -100,11 +100,19 @@ class PegawaiController extends Controller
             $jenjangPendidikan = ['S-3', 'S-2', 'S-1', 'D-IV', 'D-III', 'SLTA'];
         }
 
+        // 5. Data Jabatan Unit Kerja dari Master Data (opsional per pegawai)
+        $jabatanUnitKerjaList = MasterData::where('kategori', 'jabatan_unit_kerja')
+            ->orderBy('urutan', 'asc')
+            ->orderBy('nama', 'asc')
+            ->pluck('nama')
+            ->toArray();
+
         return view('pegawai.index', [
             'pegawais' => $pegawais,
             'totalFiltered' => $totalFiltered,
             'unitKerjas' => $unitKerjas,
             'jabatans' => $jabatans,
+            'jabatanUnitKerjaList' => $jabatanUnitKerjaList,
             'golonganPns' => $golonganPns,
             'golonganPppk' => $golonganPppk,
             'golonganByStatus' => $golonganByStatus,
@@ -117,13 +125,42 @@ class PegawaiController extends Controller
 
     public function store(Request $request)
     {
+        $validated = $this->validatePegawai($request);
+
+        Pegawai::create($validated);
+
+        return redirect()->route('pegawai.index')
+            ->with('success', 'Data pegawai ' . $validated['nama'] . ' berhasil ditambahkan.');
+    }
+
+    public function update(Request $request, $id)
+    {
+        $pegawai = Pegawai::findOrFail($id);
+        $validated = $this->validatePegawai($request, $pegawai->id);
+
+        $pegawai->update($validated);
+
+        return redirect()->route('pegawai.index')
+            ->with('success', 'Data pegawai ' . $pegawai->nama . ' berhasil diperbarui.');
+    }
+
+    /**
+     * Validasi dan normalisasi payload tambah/ubah pegawai.
+     */
+    private function validatePegawai(Request $request, ?int $ignoreId = null): array
+    {
+        $nipRule = $ignoreId
+            ? 'required|string|max:50|unique:pegawais,nip,' . $ignoreId
+            : 'required|string|max:50|unique:pegawais,nip';
+
         $validated = $request->validate([
             'nama' => 'required|string|max:255',
-            'nip' => 'required|string|max:50|unique:pegawais,nip',
+            'nip' => $nipRule,
             'nik' => 'nullable|string|max:50',
             'jabatan' => 'required|string|max:255',
             'gol' => 'nullable|string|max:20',
             'unit_kerja' => 'required|string|max:255',
+            'jabatan_unit_kerja' => 'nullable|string|max:100',
             'status' => 'required|string|max:50',
             'usia' => 'nullable|integer|min:17|max:90',
             'tingkat_pendidikan' => 'nullable|string|max:50',
@@ -137,41 +174,11 @@ class PegawaiController extends Controller
         // Cari atau buat UnitKerja jika belum terdaftar
         $unit = UnitKerja::firstOrCreate(['nama_unit' => $validated['unit_kerja']]);
         $validated['unit_kerja_id'] = $unit->id;
+        $validated['jabatan_unit_kerja'] = !empty($validated['jabatan_unit_kerja'])
+            ? trim($validated['jabatan_unit_kerja'])
+            : null;
 
-        Pegawai::create($validated);
-
-        return redirect()->route('pegawai.index')
-            ->with('success', 'Data pegawai ' . $validated['nama'] . ' berhasil ditambahkan.');
-    }
-
-    public function update(Request $request, $id)
-    {
-        $pegawai = Pegawai::findOrFail($id);
-
-        $validated = $request->validate([
-            'nama' => 'required|string|max:255',
-            'nip' => 'required|string|max:50|unique:pegawais,nip,' . $pegawai->id,
-            'nik' => 'nullable|string|max:50',
-            'jabatan' => 'required|string|max:255',
-            'gol' => 'nullable|string|max:20',
-            'unit_kerja' => 'required|string|max:255',
-            'status' => 'required|string|max:50',
-            'usia' => 'nullable|integer|min:17|max:90',
-            'tingkat_pendidikan' => 'nullable|string|max:50',
-            'institusi' => 'nullable|string|max:255',
-            'jurusan' => 'nullable|string|max:255',
-            'email' => 'nullable|email|max:255',
-            'no_hp' => 'nullable|string|max:50',
-            'alamat' => 'nullable|string',
-        ]);
-
-        $unit = UnitKerja::firstOrCreate(['nama_unit' => $validated['unit_kerja']]);
-        $validated['unit_kerja_id'] = $unit->id;
-
-        $pegawai->update($validated);
-
-        return redirect()->route('pegawai.index')
-            ->with('success', 'Data pegawai ' . $pegawai->nama . ' berhasil diperbarui.');
+        return $validated;
     }
 
     public function destroy($id)

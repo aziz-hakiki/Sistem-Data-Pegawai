@@ -26,6 +26,7 @@ class Pegawai extends Model
         'tmt_jabatan',
         'unit_kerja',
         'unit_kerja_id',
+        'jabatan_unit_kerja',
         'unit_kantor',
         'eselon_1',
         'status',
@@ -135,5 +136,55 @@ class Pegawai extends Model
     public function dynamicTableRows(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(DynamicTableRow::class, 'pegawai_id');
+    }
+
+    /**
+     * Pemetaan jabatan_unit_kerja ke tahap verifikasi Nota Dinas (1, 2, 3)
+     * mengikuti Urutan 1..3 pada Data Master kategori jabatan_unit_kerja.
+     */
+    public function getVerifierStage(): ?int
+    {
+        $jabatan = strtolower(trim((string) $this->jabatan_unit_kerja));
+        if ($jabatan === '') {
+            return null;
+        }
+
+        $configuredStages = [];
+        try {
+            $masterRows = MasterData::where('kategori', 'jabatan_unit_kerja')
+                ->whereIn('urutan', [1, 2, 3])
+                ->orderBy('urutan', 'asc')
+                ->orderBy('id', 'asc')
+                ->get(['urutan', 'nama']);
+
+            foreach ($masterRows as $row) {
+                $stage = (int) $row->urutan;
+                $configuredStages[] = $stage;
+                if (strtolower(trim((string) $row->nama)) === $jabatan) {
+                    return $stage;
+                }
+            }
+        } catch (\Throwable $e) {
+            $configuredStages = [];
+        }
+
+        $fallbackStage = match ($jabatan) {
+            'kepala tim' => 1,
+            'kepala bagian' => 2,
+            'kepala pusat' => 3,
+            default => null,
+        };
+
+        // Hanya gunakan fallback default bila urutan tahap tsb belum didefinisikan di Data Master
+        if ($fallbackStage !== null && !in_array($fallbackStage, $configuredStages, true)) {
+            return $fallbackStage;
+        }
+
+        return null;
+    }
+
+    public function isNotaDinasVerifier(): bool
+    {
+        return $this->getVerifierStage() !== null;
     }
 }

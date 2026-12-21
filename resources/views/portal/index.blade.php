@@ -85,6 +85,13 @@
             </div>
 
             <div>
+                <span class="text-xs text-slate-500 block">Jabatan Unit Kerja</span>
+                <span class="text-sm font-bold text-slate-900 block mt-1 leading-snug">
+                    {{ $pegawai ? ($pegawai->jabatan_unit_kerja ?: '-') : '-' }}
+                </span>
+            </div>
+
+            <div>
                 <span class="text-xs text-slate-500 block">Pangkat / Golongan</span>
                 <span class="text-sm font-bold text-slate-900 block mt-1">
                     {{ $pegawai ? ($pegawai->gol ?: '-') : '-' }}

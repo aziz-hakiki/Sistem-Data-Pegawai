@@ -9,13 +9,28 @@ use App\Models\Pegawai;
 
 class MasterDataController extends Controller
 {
+    private const ORDERED_CATEGORIES = [
+        'golongan',
+        'jabatan_unit_kerja',
+        'status_kepegawaian',
+        'jenjang_pendidikan',
+    ];
+
+    private const PEGAWAI_COLUMN_MAP = [
+        'golongan' => 'gol',
+        'jabatan' => 'jabatan',
+        'jabatan_unit_kerja' => 'jabatan_unit_kerja',
+        'status_kepegawaian' => 'status',
+        'jenjang_pendidikan' => 'tingkat_pendidikan',
+    ];
+
     /**
      * Tampilkan halaman Data Master dengan kategori / tab yang aktif
      */
     public function index(Request $request)
     {
         $activeTab = $request->query('tab', 'golongan');
-        $validTabs = ['golongan', 'jabatan', 'unit_kerja', 'status_kepegawaian', 'jenjang_pendidikan'];
+        $validTabs = ['golongan', 'jabatan', 'unit_kerja', 'jabatan_unit_kerja', 'status_kepegawaian', 'jenjang_pendidikan'];
         if (!in_array($activeTab, $validTabs)) {
             $activeTab = 'golongan';
         }
@@ -27,6 +42,7 @@ class MasterDataController extends Controller
             'golongan' => MasterData::where('kategori', 'golongan')->count(),
             'jabatan' => MasterData::where('kategori', 'jabatan')->count(),
             'unit_kerja' => UnitKerja::count(),
+            'jabatan_unit_kerja' => MasterData::where('kategori', 'jabatan_unit_kerja')->count(),
             'status_kepegawaian' => MasterData::where('kategori', 'status_kepegawaian')->count(),
             'jenjang_pendidikan' => MasterData::where('kategori', 'jenjang_pendidikan')->count(),
         ];
@@ -63,48 +79,25 @@ class MasterDataController extends Controller
 
             if ($activeTab === 'golongan') {
                 $items = $query->orderBy('kode', 'asc')->orderBy('urutan', 'asc')->orderBy('nama', 'asc')->get();
-                $pegawaiCounts = Pegawai::selectRaw('gol, count(*) as total')
-                    ->whereNotNull('gol')
-                    ->groupBy('gol')
-                    ->pluck('total', 'gol')
-                    ->toArray();
-
-                foreach ($items as $item) {
-                    $item->pegawai_count = $pegawaiCounts[$item->nama] ?? 0;
-                }
             } elseif ($activeTab === 'jabatan') {
                 $items = $query->orderBy('nama', 'asc')->get();
-                $pegawaiCounts = Pegawai::selectRaw('jabatan, count(*) as total')
-                    ->whereNotNull('jabatan')
-                    ->groupBy('jabatan')
-                    ->pluck('total', 'jabatan')
-                    ->toArray();
-
-                foreach ($items as $item) {
-                    $item->pegawai_count = $pegawaiCounts[$item->nama] ?? 0;
-                }
-            } elseif ($activeTab === 'status_kepegawaian') {
+            } else {
                 $items = $query->orderBy('urutan', 'asc')->orderBy('nama', 'asc')->get();
-                $pegawaiCounts = Pegawai::selectRaw('status, count(*) as total')
-                    ->whereNotNull('status')
-                    ->groupBy('status')
-                    ->pluck('total', 'status')
-                    ->toArray();
+            }
 
-                foreach ($items as $item) {
-                    $item->pegawai_count = $pegawaiCounts[$item->nama] ?? 0;
-                }
-            } else { // jenjang_pendidikan
-                $items = $query->orderBy('urutan', 'asc')->orderBy('nama', 'asc')->get();
-                $pegawaiCounts = Pegawai::selectRaw('tingkat_pendidikan, count(*) as total')
-                    ->whereNotNull('tingkat_pendidikan')
-                    ->groupBy('tingkat_pendidikan')
-                    ->pluck('total', 'tingkat_pendidikan')
+            $pegawaiCol = self::PEGAWAI_COLUMN_MAP[$activeTab] ?? null;
+            $pegawaiCounts = [];
+            if ($pegawaiCol) {
+                $pegawaiCounts = Pegawai::selectRaw("{$pegawaiCol} as master_val, count(*) as total")
+                    ->whereNotNull($pegawaiCol)
+                    ->where($pegawaiCol, '!=', '')
+                    ->groupBy($pegawaiCol)
+                    ->pluck('total', 'master_val')
                     ->toArray();
+            }
 
-                foreach ($items as $item) {
-                    $item->pegawai_count = $pegawaiCounts[$item->nama] ?? 0;
-                }
+            foreach ($items as $item) {
+                $item->pegawai_count = $pegawaiCounts[$item->nama] ?? 0;
             }
         }
 
@@ -157,7 +150,7 @@ class MasterDataController extends Controller
         }
 
         $validated = $request->validate([
-            'kategori' => 'required|string|in:golongan,jabatan,status_kepegawaian,jenjang_pendidikan',
+            'kategori' => 'required|string|in:golongan,jabatan,jabatan_unit_kerja,status_kepegawaian,jenjang_pendidikan',
             'nama' => 'required|string|max:255',
             'kode' => 'nullable|string|max:50',
             'urutan' => 'nullable|integer',
@@ -191,7 +184,7 @@ class MasterDataController extends Controller
         $targetUrutan = !empty($validated['urutan']) ? (int) $validated['urutan'] : null;
 
         // Atur pergeseran urutan otomatis (auto-shift) untuk kategori yang memiliki urutan
-        if (in_array($kategori, ['golongan', 'status_kepegawaian', 'jenjang_pendidikan'])) {
+        if (in_array($kategori, self::ORDERED_CATEGORIES, true)) {
             $maxUrutan = (int) $this->getOrderedQuery($kategori, $kode)->max('urutan');
 
             if ($targetUrutan === null || $targetUrutan <= 0 || $targetUrutan > $maxUrutan + 1) {
@@ -215,7 +208,7 @@ class MasterDataController extends Controller
         ]);
 
         // Normalisasi urutan agar 1, 2, 3, 4, ... konsisten
-        if (in_array($kategori, ['golongan', 'status_kepegawaian', 'jenjang_pendidikan'])) {
+        if (in_array($kategori, self::ORDERED_CATEGORIES, true)) {
             $this->reindexUrutan($kategori, $kode);
         }
 
@@ -273,7 +266,7 @@ class MasterDataController extends Controller
         $newUrutan = !empty($validated['urutan']) ? (int) $validated['urutan'] : $oldUrutan;
 
         // Atur pergeseran urutan otomatis saat diedit
-        if (in_array($cat, ['golongan', 'status_kepegawaian', 'jenjang_pendidikan'])) {
+        if (in_array($cat, self::ORDERED_CATEGORIES, true)) {
             if ($oldKode !== $newKode) {
                 // Berpindah kelompok/kode: tutup celah pada kelompok lama
                 $this->getOrderedQuery($cat, $oldKode)
@@ -327,21 +320,18 @@ class MasterDataController extends Controller
         ]);
 
         // Normalisasi urutan agar 1, 2, 3, 4, ... rapi
-        if (in_array($cat, ['golongan', 'status_kepegawaian', 'jenjang_pendidikan'])) {
+        if (in_array($cat, self::ORDERED_CATEGORIES, true)) {
             $this->reindexUrutan($cat, $newKode);
         }
 
         // Sinkronkan ke data Pegawai jika namanya berubah
         if ($oldNama !== $newNama) {
-            if ($item->kategori === 'jabatan') {
-                Pegawai::where('jabatan', $oldNama)->update(['jabatan' => $newNama]);
-            } elseif ($item->kategori === 'golongan') {
-                Pegawai::where('gol', $oldNama)->update(['gol' => $newNama]);
-            } elseif ($item->kategori === 'status_kepegawaian') {
-                Pegawai::where('status', $oldNama)->update(['status' => $newNama]);
+            $pegawaiCol = self::PEGAWAI_COLUMN_MAP[$item->kategori] ?? null;
+            if ($pegawaiCol) {
+                Pegawai::where($pegawaiCol, $oldNama)->update([$pegawaiCol => $newNama]);
+            }
+            if ($item->kategori === 'status_kepegawaian') {
                 MasterData::where('kategori', 'golongan')->where('kode', $oldNama)->update(['kode' => $newNama]);
-            } elseif ($item->kategori === 'jenjang_pendidikan') {
-                Pegawai::where('tingkat_pendidikan', $oldNama)->update(['tingkat_pendidikan' => $newNama]);
             }
         }
 
@@ -381,20 +371,15 @@ class MasterDataController extends Controller
         $itemUrutan = (int) $item->urutan;
 
         // Cek keterkaitan dengan tabel Pegawai
-        $inUseCount = 0;
-        if ($item->kategori === 'jabatan') {
-            $inUseCount = Pegawai::where('jabatan', $item->nama)->count();
-        } elseif ($item->kategori === 'golongan') {
-            $inUseCount = Pegawai::where('gol', $item->nama)->count();
-        } elseif ($item->kategori === 'status_kepegawaian') {
-            $inUseCount = Pegawai::where('status', $item->nama)->count();
+        $pegawaiCol = self::PEGAWAI_COLUMN_MAP[$item->kategori] ?? null;
+        $inUseCount = $pegawaiCol ? Pegawai::where($pegawaiCol, $item->nama)->count() : 0;
+
+        if ($item->kategori === 'status_kepegawaian') {
             $inGolonganCount = MasterData::where('kategori', 'golongan')->where('kode', $item->nama)->count();
             if ($inGolonganCount > 0) {
                 return redirect()->route('master-data.index', ['tab' => $tab])
                     ->with('error', 'Status kepegawaian "' . $item->nama . '" tidak dapat dihapus karena masih digunakan pada ' . $inGolonganCount . ' data pangkat/golongan.');
             }
-        } elseif ($item->kategori === 'jenjang_pendidikan') {
-            $inUseCount = Pegawai::where('tingkat_pendidikan', $item->nama)->count();
         }
 
         if ($inUseCount > 0) {
@@ -406,7 +391,7 @@ class MasterDataController extends Controller
         $item->delete();
 
         // Rapikan nomor urutan setelah penghapusan agar tidak ada nomor yang bolong
-        if (in_array($itemCat, ['golongan', 'status_kepegawaian', 'jenjang_pendidikan'])) {
+        if (in_array($itemCat, self::ORDERED_CATEGORIES, true)) {
             $this->getOrderedQuery($itemCat, $itemKode)
                 ->where('urutan', '>', $itemUrutan)
                 ->decrement('urutan');
@@ -437,7 +422,7 @@ class MasterDataController extends Controller
      */
     private function reindexUrutan(string $kategori, ?string $kode = null)
     {
-        if (!in_array($kategori, ['golongan', 'status_kepegawaian', 'jenjang_pendidikan'])) {
+        if (!in_array($kategori, self::ORDERED_CATEGORIES, true)) {
             return;
         }
 

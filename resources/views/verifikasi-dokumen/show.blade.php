@@ -382,7 +382,7 @@
                                 </template>
                             </select>
                             <p x-show="(currentTable()?.options || []).length === 0" class="text-[11px] text-amber-600">
-                                Belum ada daftar nama dokumen pada tabel ini. Atur melalui menu Tabel User.
+                                Belum ada daftar nama dokumen pada tabel ini. Atur melalui menu Administrasi.
                             </p>
                             <p x-show="modalMode === 'edit' && (currentTable()?.options || []).length > 0 && currentOptions().length === 0" class="text-[11px] text-amber-600">
                                 Belum ada dokumen yang diunggah pada tabel ini. Gunakan tombol + Tambah Dokumen untuk mengisi dokumen baru.
@@ -441,11 +441,11 @@
                                                     :placeholder="file.original_name"
                                                     class="w-full h-8 px-2.5 text-xs rounded-md border border-slate-200 bg-white text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0e578c] focus:border-transparent transition"
                                                     :class="file.markedForDelete ? 'line-through text-rose-500 bg-rose-50/50' : ''">
-                                                <div class="flex items-center gap-2 text-[10px]">
+                                                <!-- <div class="flex items-center gap-2 text-[10px]">
                                                     <span class="text-slate-400 truncate" :title="file.original_name" x-text="'File: ' + file.original_name"></span>
                                                     <span x-show="file.file_size" class="text-slate-400 shrink-0" x-text="'(' + file.file_size + ')'"></span>
                                                     <span x-show="file.markedForDelete" class="font-semibold text-rose-600 shrink-0">Akan dihapus saat disimpan</span>
-                                                </div>
+                                                </div> -->
                                             </div>
 
                                             <div class="flex items-center gap-1.5 shrink-0">

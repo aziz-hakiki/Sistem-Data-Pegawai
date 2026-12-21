@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Tabel User')
+@section('title', 'Administrasi')
 
 @section('content')
 <script>
@@ -72,7 +72,7 @@ if (window.Alpine) {
     <!-- Header Page -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-slate-800 tracking-tight">Tabel User</h1>
+            <h1 class="text-2xl font-bold text-slate-800 tracking-tight">Administrasi</h1>
             <p class="text-sm text-slate-500 mt-1">Atur nama tabel dan daftar nama dokumen yang tampil sebagai dropdown di portal pegawai.</p>
         </div>
         <div class="flex items-center gap-3">

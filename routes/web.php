@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MasterDataController;
+use App\Http\Controllers\NotaDinasController;
 use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\AkunPegawaiController;
@@ -61,6 +62,14 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{id}', [VerifikasiDokumenController::class, 'destroy'])->name('destroy');
     });
 
+    // Manajemen Persuratan Admin (Monitoring & Kelola Nota Dinas Seluruh Pegawai)
+    Route::prefix('persuratan')->name('persuratan.')->group(function () {
+        Route::get('/nota-dinas', [NotaDinasController::class, 'adminIndex'])->name('nota-dinas');
+        Route::post('/nota-dinas', [NotaDinasController::class, 'store'])->name('nota-dinas.store');
+        Route::put('/nota-dinas/{id}', [NotaDinasController::class, 'update'])->name('nota-dinas.update');
+        Route::delete('/nota-dinas/{id}', [NotaDinasController::class, 'destroy'])->name('nota-dinas.destroy');
+    });
+
     // Manajemen Akun Pegawai (NIP & Login Pegawai)
     Route::prefix('akun-pegawai')->name('akun-pegawai.')->group(function () {
         Route::get('/', [AkunPegawaiController::class, 'index'])->name('index');
@@ -87,5 +96,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/dokumen/{id}/verifikasi', [PortalPegawaiController::class, 'verifikasiDokumen'])->name('dokumen.verifikasi');
         Route::delete('/dokumen/{id}', [PortalPegawaiController::class, 'destroyDokumen'])->name('dokumen.destroy');
         Route::put('/kontak', [PortalPegawaiController::class, 'updateKontak'])->name('update-kontak');
+
+        // Persuratan: Submenu Nota Dinas & Verifikasi Berjenjang
+        Route::get('/nota-dinas', [NotaDinasController::class, 'portalIndex'])->name('nota-dinas');
+        Route::post('/nota-dinas', [NotaDinasController::class, 'store'])->name('nota-dinas.store');
+        Route::put('/nota-dinas/{id}', [NotaDinasController::class, 'update'])->name('nota-dinas.update');
+        Route::delete('/nota-dinas/{id}', [NotaDinasController::class, 'destroy'])->name('nota-dinas.destroy');
+
+        Route::get('/verifikasi-nota-dinas', [NotaDinasController::class, 'verifikasiIndex'])->name('nota-dinas.verifikasi');
+        Route::post('/verifikasi-nota-dinas/{id}', [NotaDinasController::class, 'verifikasiProcess'])->name('nota-dinas.verifikasi.process');
     });
 });

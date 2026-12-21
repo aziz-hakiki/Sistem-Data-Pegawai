@@ -113,5 +113,19 @@ class MasterDataSeeder extends Seeder
                 ['urutan' => $pIdx++, 'keterangan' => $desc]
             );
         }
+
+        // 6. Jabatan Unit Kerja (Peran Verifikator Berjenjang)
+        $jabatanUnitKerjaList = [
+            'Kepala Tim' => 'Pejabat verifikator tahap 1 di unit kerja',
+            'Kepala Bagian' => 'Pejabat verifikator tahap 2 di unit kerja',
+            'Kepala Pusat' => 'Pejabat verifikator tahap 3 (pimpinan pusat)',
+        ];
+        $jukIdx = 1;
+        foreach ($jabatanUnitKerjaList as $jabatanUnit => $desc) {
+            MasterData::updateOrCreate(
+                ['kategori' => 'jabatan_unit_kerja', 'nama' => $jabatanUnit],
+                ['urutan' => $jukIdx++, 'keterangan' => $desc]
+            );
+        }
     }
 }

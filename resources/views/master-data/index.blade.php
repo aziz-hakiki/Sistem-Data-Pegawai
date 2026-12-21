@@ -25,6 +25,7 @@
                 @if($activeTab === 'golongan') Tambah Golongan
                 @elseif($activeTab === 'jabatan') Tambah Jabatan
                 @elseif($activeTab === 'unit_kerja') Tambah Unit Kerja
+                @elseif($activeTab === 'jabatan_unit_kerja') Tambah Jabatan Unit Kerja
                 @elseif($activeTab === 'status_kepegawaian') Tambah Status
                 @else Tambah Jenjang Pendidikan
                 @endif
@@ -76,6 +77,20 @@
             </span>
         </a>
 
+        <!-- Tab 4: Jabatan Unit Kerja -->
+        <a 
+            href="{{ route('master-data.index', ['tab' => 'jabatan_unit_kerja']) }}" 
+            class="flex items-center gap-2 px-4 py-2.5 rounded-t-xl transition border-b-2 {{ $activeTab === 'jabatan_unit_kerja' ? 'border-[#0c6396] text-[#0c6396] bg-white font-bold shadow-xs' : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100/60' }}"
+        >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <span>Jabatan Unit Kerja</span>
+            <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] {{ $activeTab === 'jabatan_unit_kerja' ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600' }}">
+                {{ $tabCounts['jabatan_unit_kerja'] }}
+            </span>
+        </a>
+
         <!-- Tab 4: Status Kepegawaian -->
         <a 
             href="{{ route('master-data.index', ['tab' => 'status_kepegawaian']) }}" 
@@ -117,6 +132,7 @@
                     @if($activeTab === 'golongan') Daftar Pangkat / Golongan Ruang
                     @elseif($activeTab === 'jabatan') Daftar Nama Jabatan
                     @elseif($activeTab === 'unit_kerja') Daftar Satuan / Unit Kerja
+                    @elseif($activeTab === 'jabatan_unit_kerja') Daftar Jabatan Unit Kerja (Verifikator)
                     @elseif($activeTab === 'status_kepegawaian') Daftar Status Kepegawaian
                     @else Daftar Jenjang Pendidikan
                     @endif
@@ -411,6 +427,7 @@ function masterDataManager() {
         getNamaLabel() {
             if (this.currentCategory === 'golongan') return 'Pangkat / Golongan Ruang';
             if (this.currentCategory === 'jabatan') return 'Nama Jabatan';
+            if (this.currentCategory === 'jabatan_unit_kerja') return 'Nama Jabatan Unit Kerja';
             if (this.currentCategory === 'status_kepegawaian') return 'Nama Status Kepegawaian';
             return 'Nama Jenjang Pendidikan';
         },
@@ -418,6 +435,7 @@ function masterDataManager() {
         getNamaPlaceholder() {
             if (this.currentCategory === 'golongan') return 'Contoh: III/a atau XVII';
             if (this.currentCategory === 'jabatan') return 'Contoh: Analis Kebijakan Ahli Muda';
+            if (this.currentCategory === 'jabatan_unit_kerja') return 'Contoh: Kepala Tim, Kepala Bagian, Kepala Pusat';
             if (this.currentCategory === 'status_kepegawaian') return 'Contoh: PNS, PPPK, dll.';
             return 'Contoh: S-1, D-IV, SLTA, dll.';
         },
@@ -466,6 +484,7 @@ function masterDataManager() {
             if (category === 'golongan') return 'Pangkat / Golongan';
             if (category === 'jabatan') return 'Nama Jabatan';
             if (category === 'unit_kerja') return 'Unit Kerja';
+            if (category === 'jabatan_unit_kerja') return 'Jabatan Unit Kerja';
             if (category === 'status_kepegawaian') return 'Status Kepegawaian';
             return 'Jenjang Pendidikan';
         },

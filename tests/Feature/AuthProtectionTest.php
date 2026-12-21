@@ -24,6 +24,7 @@ class AuthProtectionTest extends TestCase
             '/verifikasi-dokumen/pegawai/1',
             '/akun-pegawai',
             '/pengguna',
+            '/persuratan/nota-dinas',
             '/portal',
             '/portal/dokumen',
         ];
@@ -42,6 +43,7 @@ class AuthProtectionTest extends TestCase
         $this->post('/tabel-user', ['nama' => 'Test'])->assertRedirect(route('login'));
         $this->post('/akun-pegawai/generate-all', [])->assertRedirect(route('login'));
         $this->post('/pengguna', ['name' => 'Test'])->assertRedirect(route('login'));
+        $this->post('/persuratan/nota-dinas', [])->assertRedirect(route('login'));
         $this->post('/portal/dokumen', [])->assertRedirect(route('login'));
 
         $this->getJson('/dashboard')->assertUnauthorized();
