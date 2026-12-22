@@ -5,4 +5,9 @@ import Chart from 'chart.js/auto';
 window.Alpine = Alpine;
 window.Chart = Chart;
 
+window.renderKopPdfToImage = async (file) => {
+    const mod = await import('./kop-pdf-renderer.js');
+    return mod.renderKopPdfToImage(file);
+};
+
 Alpine.start();

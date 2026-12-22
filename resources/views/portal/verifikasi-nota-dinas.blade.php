@@ -123,14 +123,15 @@
                             <td class="py-3.5 px-4 text-center text-slate-400 font-medium" x-text="idx + 1"></td>
 
                             <td class="py-3.5 px-4">
-                                <span class="font-sans font-bold text-slate-900 block" x-text="item.nomor_nota"></span>
+                                <span class="font-sans font-bold text-slate-900 block" x-text="item.nomor_nota || '-'"></span>
                                 <span class="text-[11px] text-slate-500 block mt-0.5" x-text="item.tanggal_nota_label"></span>
                             </td>
 
                             <td class="py-3.5 px-4 max-w-xs">
                                 <p class="font-semibold text-slate-900 truncate" :title="item.hal" x-text="item.hal"></p>
                                 <p class="text-[11px] text-slate-500 truncate mt-0.5" x-text="'Pengaju: ' + item.pengaju_nama"></p>
-                                <p class="text-[11px] text-slate-400 truncate" x-text="'Dari: ' + item.dari"></p>
+                                <p x-show="item.lokasi_dinas" class="text-[11px] text-slate-400 truncate" x-text="'Lokasi: ' + item.lokasi_dinas"></p>
+                                <p x-show="!item.lokasi_dinas && item.dari" class="text-[11px] text-slate-400 truncate" x-text="'Dari: ' + item.dari"></p>
                             </td>
 
                             <td class="py-3.5 px-4">
@@ -242,36 +243,73 @@
                         <div class="bg-slate-50 rounded-xl border border-slate-200/80 p-3.5 space-y-2.5">
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <div>
-                                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Nomor Nota</span>
-                                    <span class="font-bold text-slate-900" x-text="verifyItem?.nomor_nota"></span>
+                                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Nomor Surat</span>
+                                    <span class="font-bold text-slate-900" x-text="verifyItem?.nomor_nota || '-'"></span>
                                 </div>
                                 <div>
                                     <span class="text-[10px] uppercase font-semibold text-slate-400 block">Tanggal</span>
                                     <span class="font-semibold text-slate-900" x-text="verifyItem?.tanggal_nota_label"></span>
                                 </div>
-                                <div>
-                                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Kepada</span>
-                                    <span class="font-semibold text-slate-900" x-text="verifyItem?.kepada"></span>
+                                <div class="sm:col-span-2">
+                                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Perihal</span>
+                                    <span class="font-semibold text-slate-900 whitespace-pre-line" x-text="verifyItem?.hal"></span>
                                 </div>
-                                <div>
-                                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Dari</span>
-                                    <span class="font-semibold text-slate-900" x-text="verifyItem?.dari"></span>
-                                </div>
+                                <template x-if="verifyItem?.lokasi_dinas || verifyItem?.keperluan">
+                                    <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-slate-200/70">
+                                        <div class="sm:col-span-2">
+                                            <span class="text-[10px] uppercase font-semibold text-slate-400 block">Lokasi Dinas</span>
+                                            <span class="font-semibold text-slate-900 whitespace-pre-line" x-text="verifyItem?.lokasi_dinas || '-'"></span>
+                                        </div>
+                                        <div class="sm:col-span-2">
+                                            <span class="text-[10px] uppercase font-semibold text-slate-400 block">Keperluan</span>
+                                            <span class="font-semibold text-slate-900 whitespace-pre-line" x-text="verifyItem?.keperluan || '-'"></span>
+                                        </div>
+                                        <div>
+                                            <span class="text-[10px] uppercase font-semibold text-slate-400 block">Berkendara</span>
+                                            <span class="font-semibold text-slate-900" x-text="verifyItem?.berkendara || 'Umum'"></span>
+                                        </div>
+                                        <div>
+                                            <span class="text-[10px] uppercase font-semibold text-slate-400 block">Mulai s/d Selesai</span>
+                                            <span class="font-semibold text-slate-900" x-text="verifyItem?.rentang_tanggal_label || '-'"></span>
+                                        </div>
+                                    </div>
+                                </template>
+                                <template x-if="!verifyItem?.lokasi_dinas && !verifyItem?.keperluan && (verifyItem?.kepada || verifyItem?.dari)">
+                                    <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-slate-200/70">
+                                        <div>
+                                            <span class="text-[10px] uppercase font-semibold text-slate-400 block">Kepada</span>
+                                            <span class="font-semibold text-slate-900" x-text="verifyItem?.kepada || '-'"></span>
+                                        </div>
+                                        <div>
+                                            <span class="text-[10px] uppercase font-semibold text-slate-400 block">Dari</span>
+                                            <span class="font-semibold text-slate-900" x-text="verifyItem?.dari || '-'"></span>
+                                        </div>
+                                    </div>
+                                </template>
                                 <div class="sm:col-span-2">
                                     <span class="text-[10px] uppercase font-semibold text-slate-400 block">Pengaju</span>
                                     <span class="font-semibold text-slate-900" x-text="(verifyItem?.pengaju_nama || '-') + ' (NIP. ' + (verifyItem?.pengaju_nip || '-') + ')'"></span>
                                 </div>
                             </div>
 
-                            <div class="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                            <div class="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2 flex-wrap">
                                 <span class="font-semibold text-[#0c6396] truncate" x-text="verifyItem?.file_name || '-'"></span>
-                                <button
-                                    type="button"
-                                    x-show="verifyItem?.file_url"
-                                    @click="openPreviewModal(verifyItem.file_url, verifyItem.file_name, verifyItem.file_size, verifyItem.file_name)"
-                                    class="px-3 py-1.5 rounded-lg border border-[#0e578c]/30 bg-white hover:bg-[#0e578c] hover:text-white text-[#0e578c] font-semibold text-[11px] cursor-pointer shrink-0 transition">
-                                    Lihat File
-                                </button>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <button
+                                        type="button"
+                                        x-show="verifyItem?.file_url"
+                                        @click="openPreviewModal(verifyItem.file_url, verifyItem.file_name, verifyItem.file_size, verifyItem.file_name)"
+                                        class="px-3 py-1.5 rounded-lg border border-[#0e578c]/30 bg-white hover:bg-[#0e578c] hover:text-white text-[#0e578c] font-semibold text-[11px] cursor-pointer transition">
+                                        Lihat Berkas
+                                    </button>
+                                    <button
+                                        type="button"
+                                        x-show="verifyItem?.pdf_url"
+                                        @click="openPreviewModal(verifyItem.pdf_url, 'Surat Tugas - ' + verifyItem.nomor_nota, 'Ukuran F4 (215 × 330 mm)', 'surat-tugas-' + verifyItem.id + '.pdf')"
+                                        class="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 font-semibold text-[11px] cursor-pointer transition">
+                                        PDF Surat Tugas
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
@@ -394,30 +432,67 @@
                 <div class="p-5 space-y-4 max-h-[72vh] overflow-y-auto text-xs text-slate-700">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 rounded-xl border border-slate-200/80 p-3.5">
                         <div>
-                            <span class="text-[10px] uppercase font-semibold text-slate-400 block">Nomor Nota</span>
-                            <span class="font-bold text-slate-900" x-text="selectedItem?.nomor_nota"></span>
+                            <span class="text-[10px] uppercase font-semibold text-slate-400 block">Nomor Surat</span>
+                            <span class="font-bold text-slate-900" x-text="selectedItem?.nomor_nota || '-'"></span>
                         </div>
                         <div>
                             <span class="text-[10px] uppercase font-semibold text-slate-400 block">Tanggal</span>
                             <span class="font-semibold text-slate-900" x-text="selectedItem?.tanggal_nota_label"></span>
                         </div>
-                        <div>
-                            <span class="text-[10px] uppercase font-semibold text-slate-400 block">Kepada</span>
-                            <span class="font-semibold text-slate-900" x-text="selectedItem?.kepada"></span>
+                        <div class="sm:col-span-2">
+                            <span class="text-[10px] uppercase font-semibold text-slate-400 block">Perihal</span>
+                            <span class="font-semibold text-slate-900 whitespace-pre-line" x-text="selectedItem?.hal"></span>
                         </div>
-                        <div>
-                            <span class="text-[10px] uppercase font-semibold text-slate-400 block">Dari</span>
-                            <span class="font-semibold text-slate-900" x-text="selectedItem?.dari"></span>
-                        </div>
-                        <div class="sm:col-span-2 flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
+                        <template x-if="selectedItem?.lokasi_dinas || selectedItem?.keperluan">
+                            <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-200/70">
+                                <div class="sm:col-span-2">
+                                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Lokasi Dinas</span>
+                                    <span class="font-semibold text-slate-900 whitespace-pre-line" x-text="selectedItem?.lokasi_dinas || '-'"></span>
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Keperluan</span>
+                                    <span class="font-semibold text-slate-900 whitespace-pre-line" x-text="selectedItem?.keperluan || '-'"></span>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Berkendara</span>
+                                    <span class="font-semibold text-slate-900" x-text="selectedItem?.berkendara || 'Umum'"></span>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Mulai s/d Selesai</span>
+                                    <span class="font-semibold text-slate-900" x-text="selectedItem?.rentang_tanggal_label || '-'"></span>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="!selectedItem?.lokasi_dinas && !selectedItem?.keperluan && (selectedItem?.kepada || selectedItem?.dari)">
+                            <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-200/70">
+                                <div>
+                                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Kepada</span>
+                                    <span class="font-semibold text-slate-900" x-text="selectedItem?.kepada || '-'"></span>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] uppercase font-semibold text-slate-400 block">Dari</span>
+                                    <span class="font-semibold text-slate-900" x-text="selectedItem?.dari || '-'"></span>
+                                </div>
+                            </div>
+                        </template>
+                        <div class="sm:col-span-2 flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 flex-wrap">
                             <span class="font-semibold text-[#0c6396] truncate" x-text="selectedItem?.file_name || '-'"></span>
-                            <button
-                                type="button"
-                                x-show="selectedItem?.file_url"
-                                @click="openPreviewModal(selectedItem.file_url, selectedItem.file_name, selectedItem.file_size, selectedItem.file_name)"
-                                class="px-3 py-1.5 rounded-lg border border-[#0e578c]/30 bg-sky-50 hover:bg-[#0e578c] hover:text-white text-[#0e578c] font-semibold text-[11px] cursor-pointer shrink-0 transition">
-                                Lihat File
-                            </button>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button
+                                    type="button"
+                                    x-show="selectedItem?.file_url"
+                                    @click="openPreviewModal(selectedItem.file_url, selectedItem.file_name, selectedItem.file_size, selectedItem.file_name)"
+                                    class="px-3 py-1.5 rounded-lg border border-[#0e578c]/30 bg-sky-50 hover:bg-[#0e578c] hover:text-white text-[#0e578c] font-semibold text-[11px] cursor-pointer transition">
+                                    Lihat Berkas
+                                </button>
+                                <button
+                                    type="button"
+                                    x-show="selectedItem?.pdf_url"
+                                    @click="openPreviewModal(selectedItem.pdf_url, 'Surat Tugas - ' + selectedItem.nomor_nota, 'Ukuran F4 (215 × 330 mm)', 'surat-tugas-' + selectedItem.id + '.pdf')"
+                                    class="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 font-semibold text-[11px] cursor-pointer transition">
+                                    PDF Surat Tugas
+                                </button>
+                            </div>
                         </div>
                     </div>
 

@@ -52,6 +52,11 @@ class NotaDinasUiTest extends TestCase
         $this->post('/persuratan/nota-dinas', [])->assertRedirect(route('login'));
         $this->put('/persuratan/nota-dinas/1', [])->assertRedirect(route('login'));
         $this->delete('/persuratan/nota-dinas/1')->assertRedirect(route('login'));
+        $this->get('/surat-tugas/preview-kop-pdf')->assertRedirect(route('login'));
+        $this->post('/surat-tugas/preview-pdf', [])->assertRedirect(route('login'));
+        $this->get('/surat-tugas/1/pdf')->assertRedirect(route('login'));
+        $this->post('/persuratan/kop-surat', [])->assertRedirect(route('login'));
+        $this->delete('/persuratan/kop-surat')->assertRedirect(route('login'));
     }
 
     public function test_pegawai_sees_persuratan_menu_with_nota_dinas_submenu_and_file_column_ui(): void
@@ -74,8 +79,22 @@ class NotaDinasUiTest extends TestCase
         $notaRes->assertOk();
         $notaRes->assertSee('Persuratan');
         $notaRes->assertSee('Surat Tugas');
-        $notaRes->assertSee('Ajukan Nota Dinas');
-        $notaRes->assertSee('Feedback Kepala Tim');
+        $notaRes->assertSee('Ajukan Surat Tugas');
+        $notaRes->assertDontSee('Preview Kop Surat (F4)');
+        $notaRes->assertDontSee('Upload / Ganti Kop PDF');
+        $notaRes->assertSee('Dasar Surat Tugas');
+        $notaRes->assertSee('Nomor Surat');
+        $notaRes->assertSee('Perihal');
+        $notaRes->assertSee('<textarea name="hal"', false);
+        $notaRes->assertSee('Pilih Berkas');
+        $notaRes->assertSee('Lokasi Dinas');
+        $notaRes->assertSee('<textarea name="lokasi_dinas"', false);
+        $notaRes->assertSee('Keperluan');
+        $notaRes->assertSee('Berkendara');
+        $notaRes->assertSee('Tanggal Mulai');
+        $notaRes->assertSee('Tanggal Selesai');
+        $notaRes->assertSee('Preview PDF (F4)');
+        $notaRes->assertDontSee('>Catatan</th>', false);
         $notaRes->assertSee('openPreviewModal(item.file_url', false);
         $notaRes->assertSee('name="file_nota"', false);
         $notaRes->assertSee('Cari nama atau NIP pegawai...');
@@ -108,8 +127,11 @@ class NotaDinasUiTest extends TestCase
             'nomor_nota' => '50/Bag.1/X/2023',
             'tanggal_nota' => '2023-10-03',
             'hal' => 'Permohonan Penerbitan Surat Tugas',
-            'kepada' => 'Plt. Kepala Pusat Pengembangan SDM Aparatur Perhubungan',
-            'dari' => 'Kepala Bagian Umum',
+            'lokasi_dinas' => 'Gedung Karsa Lt. 1 Jakarta',
+            'keperluan' => 'Monitoring dan Evaluasi Diklat',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2023-10-05',
+            'tanggal_selesai' => '2023-10-07',
             'pegawai_ditugaskan' => [
                 ['pegawai_id' => $pengaju->id],
                 ['pegawai_id' => $rekan->id],
@@ -122,6 +144,11 @@ class NotaDinasUiTest extends TestCase
         $nota = NotaDinas::with('pegawaiDitugaskan')->first();
         $this->assertNotNull($nota);
         $this->assertSame('50/Bag.1/X/2023', $nota->nomor_nota);
+        $this->assertSame('Gedung Karsa Lt. 1 Jakarta', $nota->lokasi_dinas);
+        $this->assertSame('Monitoring dan Evaluasi Diklat', $nota->keperluan);
+        $this->assertSame('Umum', $nota->berkendara);
+        $this->assertSame('2023-10-05', $nota->tanggal_mulai?->format('Y-m-d'));
+        $this->assertSame('2023-10-07', $nota->tanggal_selesai?->format('Y-m-d'));
         $this->assertSame('nota-dinas-50.pdf', $nota->file_original_name);
         $this->assertSame('menunggu_kepala_tim', $nota->status);
         $this->assertSame(1, $nota->current_stage);
@@ -149,11 +176,15 @@ class NotaDinasUiTest extends TestCase
         [$pengaju, $user] = $this->createPegawaiUser();
         [, $otherUser] = $this->createPegawaiUser('Pegawai Lain', '199101012020011002');
 
-        // Invalid submission without file & staff
+        // Invalid submission without file & staff (nomor_nota bersifat opsional)
         $invalidRes = $this->actingAs($user)->post(route('portal.nota-dinas.store'), [
             'nomor_nota' => '',
         ]);
-        $invalidRes->assertSessionHasErrors(['file_nota', 'nomor_nota', 'tanggal_nota', 'hal', 'kepada', 'dari', 'pegawai_ditugaskan']);
+        $invalidRes->assertSessionHasErrors([
+            'file_nota', 'tanggal_nota', 'hal',
+            'lokasi_dinas', 'keperluan', 'berkendara', 'tanggal_mulai', 'tanggal_selesai', 'pegawai_ditugaskan',
+        ]);
+        $invalidRes->assertSessionDoesntHaveErrors('nomor_nota');
 
         // Store valid record
         $file = UploadedFile::fake()->create('nota-scan.pdf', 120, 'application/pdf');
@@ -162,8 +193,11 @@ class NotaDinasUiTest extends TestCase
             'nomor_nota' => '51/Bag.1/X/2026',
             'tanggal_nota' => '2026-12-15',
             'hal' => 'Permohonan Tugas',
-            'kepada' => 'Kepala Pusat',
-            'dari' => 'Kepala Bagian Umum',
+            'lokasi_dinas' => 'Kantor Kemenhub Jakarta',
+            'keperluan' => 'Koordinasi Kepegawaian',
+            'berkendara' => 'Pribadi',
+            'tanggal_mulai' => '2026-12-18',
+            'tanggal_selesai' => '2026-12-19',
             'pegawai_ditugaskan' => [
                 ['pegawai_id' => $pengaju->id, 'nama' => $pengaju->nama, 'nip' => $pengaju->nip, 'sumber' => 'master'],
             ],
@@ -232,8 +266,11 @@ class NotaDinasUiTest extends TestCase
             'nomor_nota' => '99/SALAH/2026',
             'tanggal_nota' => '2026-12-15',
             'hal' => 'Permohonan Surat Tugas Typo',
-            'kepada' => 'Kepala Pusat',
-            'dari' => 'Kepala Bidang Diklat Manajerial',
+            'lokasi_dinas' => 'Surabaya',
+            'keperluan' => 'Monev Typo',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-12-20',
+            'tanggal_selesai' => '2026-12-22',
             'pegawai_ditugaskan' => [
                 ['pegawai_id' => $pengaju->id],
             ],
@@ -291,8 +328,11 @@ class NotaDinasUiTest extends TestCase
             'nomor_nota' => '99/BDM/XII/2026',
             'tanggal_nota' => '2026-12-15',
             'hal' => 'Permohonan Penerbitan Surat Tugas Diklat',
-            'kepada' => 'Kepala Pusat Pengembangan SDM Aparatur Perhubungan',
-            'dari' => 'Kepala Bidang Diklat Manajerial',
+            'lokasi_dinas' => 'Institut Teknologi Sepuluh November Surabaya',
+            'keperluan' => 'Monitoring dan Evaluasi Diklat',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-12-20',
+            'tanggal_selesai' => '2026-12-22',
             'pegawai_ditugaskan' => [
                 ['pegawai_id' => $pengaju->id],
                 ['pegawai_id' => $kepalaTim->id],
@@ -380,8 +420,11 @@ class NotaDinasUiTest extends TestCase
             'nomor_nota' => '10/ND/2026',
             'tanggal_nota' => '2026-12-16',
             'hal' => 'Perjalanan Dinas A',
-            'kepada' => 'Kepala Pusat',
-            'dari' => 'Kepala Bagian Umum',
+            'lokasi_dinas' => 'Jakarta Selatan',
+            'keperluan' => 'Rapat Koordinasi A',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-12-18',
+            'tanggal_selesai' => '2026-12-19',
             'pegawai_ditugaskan' => [['pegawai_id' => $pegawaiA->id]],
         ])->assertRedirect(route('portal.nota-dinas'));
 
@@ -390,8 +433,11 @@ class NotaDinasUiTest extends TestCase
             'nomor_nota' => '20/ND/2026',
             'tanggal_nota' => '2026-12-16',
             'hal' => 'Perjalanan Dinas B',
-            'kepada' => 'Kepala Pusat',
-            'dari' => 'Kepala Bidang',
+            'lokasi_dinas' => 'Bandung',
+            'keperluan' => 'Rapat Koordinasi B',
+            'berkendara' => 'Pribadi',
+            'tanggal_mulai' => '2026-12-20',
+            'tanggal_selesai' => '2026-12-21',
             'pegawai_ditugaskan' => [['pegawai_id' => $pegawaiB->id]],
         ])->assertRedirect(route('portal.nota-dinas'));
 
@@ -417,7 +463,9 @@ class NotaDinasUiTest extends TestCase
         $adminRes->assertSee('Pegawai Pertama');
         $adminRes->assertSee('Pegawai Kedua');
         $adminRes->assertSee('Indah Kepala Tim');
-        $adminRes->assertSee('Ajukan Nota Dinas');
+        $adminRes->assertSee('Ajukan Surat Tugas');
+        $adminRes->assertSee('Upload / Ganti Kop PDF');
+        $adminRes->assertDontSee('Preview Kop Surat (F4)');
         $adminRes->assertSee('Monitoring Surat Tugas');
         $adminRes->assertSee('stageProgressSummary');
 
@@ -432,8 +480,11 @@ class NotaDinasUiTest extends TestCase
             'nomor_nota' => '30/ADM/2026',
             'tanggal_nota' => '2026-12-16',
             'hal' => 'Nota Dinas dari Admin',
-            'kepada' => 'Kepala Pusat',
-            'dari' => 'Kepala Bagian Umum',
+            'lokasi_dinas' => 'Bogor',
+            'keperluan' => 'Tugas Lapangan Admin',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-12-17',
+            'tanggal_selesai' => '2026-12-18',
             'pegawai_ditugaskan' => [['pegawai_id' => $pegawaiA->id]],
         ])->assertRedirect(route('persuratan.nota-dinas'));
 
@@ -503,8 +554,11 @@ class NotaDinasUiTest extends TestCase
             'nomor_nota' => '77/KEP/2026',
             'tanggal_nota' => '2026-12-16',
             'hal' => 'Uji Jabatan Dinamis',
-            'kepada' => 'Kepala Pusat',
-            'dari' => 'Kepegawaian',
+            'lokasi_dinas' => 'Jakarta Pusat',
+            'keperluan' => 'Koordinasi Kepegawaian',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-12-18',
+            'tanggal_selesai' => '2026-12-19',
             'pegawai_ditugaskan' => [['pegawai_id' => $pengaju->id]],
         ])->assertRedirect(route('portal.nota-dinas'))
           ->assertSessionHas('success', fn ($msg) => str_contains($msg, 'Kepegawaian'));
@@ -557,5 +611,281 @@ class NotaDinasUiTest extends TestCase
         ])->assertRedirect(route('portal.nota-dinas.verifikasi'));
 
         $this->assertSame('selesai', $nota->fresh()->status);
+    }
+
+    public function test_authenticated_users_can_preview_f4_kop_surat_tugas_pdf(): void
+    {
+        [, $pegawaiUser] = $this->createPegawaiUser('Pegawai Cek PDF', '199001012018011009');
+
+        $response = $this->actingAs($pegawaiUser)->get(route('surat-tugas.preview-kop-pdf'));
+        $response->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('inline', (string) $response->headers->get('Content-Disposition'));
+
+        $pdfBytes = $response->getContent();
+        $this->assertStringStartsWith('%PDF-', $pdfBytes);
+        $this->assertStringContainsString('609.449 935.433', $pdfBytes);
+    }
+
+    public function test_surat_tugas_pdf_generates_one_page_for_single_staff_and_lampiran_page_for_multiple_staff(): void
+    {
+        Storage::fake('public');
+
+        [$pegawai1, $user1] = $this->createPegawaiUser('Ibnu Romadhona', '198406202006041004');
+        $pegawai1->update(['gol' => 'IV/a', 'jabatan' => 'Kepala Bidang Perencanaan']);
+
+        [$pegawai2, $user2] = $this->createPegawaiUser('Akhmad Saeaji Abdillah', '200005012025051002');
+        $pegawai2->update(['gol' => 'III/a', 'jabatan' => 'Pengembang Teknologi Pembelajaran Ahli Pertama']);
+
+        [$pegawai3] = $this->createPegawaiUser('Dana Kurniawan', '199611092025051001');
+        $pegawai3->update(['gol' => 'III/a', 'jabatan' => 'Pengembang Teknologi Pembelajaran Ahli Pertama']);
+
+        [, $otherUser] = $this->createPegawaiUser('Pegawai Tidak Terkait', '199505052020011005');
+
+        // 1. Validasi tanggal selesai < tanggal mulai ditolak
+        $this->actingAs($user1)->post(route('portal.nota-dinas.store'), [
+            'file_nota' => UploadedFile::fake()->create('dasar-1.pdf', 120, 'application/pdf'),
+            'nomor_nota' => '188/Bid.I/VII/2026',
+            'tanggal_nota' => '2026-11-12',
+            'hal' => 'Penugasan Ketua Harian',
+            'lokasi_dinas' => 'Gedung Karsa Lt. 1 Pusat Informasi Transportasi',
+            'keperluan' => 'Penugasan Ketua Harian dan Supervisor',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-11-15',
+            'tanggal_selesai' => '2026-11-13',
+            'pegawai_ditugaskan' => [['pegawai_id' => $pegawai1->id]],
+        ])->assertSessionHasErrors('tanggal_selesai');
+
+        // 2. Pengajuan 1 pegawai -> PDF otomatis 1 halaman (ukuran F4)
+        $this->actingAs($user1)->post(route('portal.nota-dinas.store'), [
+            'file_nota' => UploadedFile::fake()->create('dasar-1.pdf', 120, 'application/pdf'),
+            'nomor_nota' => '188/Bid.I/VII/2026',
+            'tanggal_nota' => '2026-11-12',
+            'hal' => 'Penugasan Ketua Harian',
+            'lokasi_dinas' => 'Gedung Karsa Lt. 1 Pusat Informasi Transportasi',
+            'keperluan' => 'Penugasan Ketua Harian dan Supervisor',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-11-13',
+            'tanggal_selesai' => '2026-11-13',
+            'pegawai_ditugaskan' => [['pegawai_id' => $pegawai1->id]],
+        ])->assertRedirect(route('portal.nota-dinas'));
+
+        $singleNota = NotaDinas::where('nomor_nota', '188/Bid.I/VII/2026')->firstOrFail();
+
+        // Pegawai lain tidak berhak mengakses PDF milik user1
+        $this->actingAs($otherUser)->get(route('surat-tugas.pdf', $singleNota->id))->assertForbidden();
+
+        $singlePdfRes = $this->actingAs($user1)->get(route('surat-tugas.pdf', $singleNota->id));
+        $singlePdfRes->assertOk();
+        $singleBytes = $singlePdfRes->getContent();
+        $this->assertStringStartsWith('%PDF-', $singleBytes);
+        $this->assertStringContainsString('609.449 935.433', $singleBytes);
+        preg_match_all('/\/Type\s*\/Page\b/', $singleBytes, $singlePages);
+        $this->assertCount(1, $singlePages[0]);
+
+        // 3. Pengajuan 3 pegawai -> PDF otomatis 2 halaman (Halaman 1 Daftar Terlampir + Halaman 2 Lampiran)
+        $this->actingAs($user2)->post(route('portal.nota-dinas.store'), [
+            'file_nota' => UploadedFile::fake()->create('dasar-3.pdf', 120, 'application/pdf'),
+            'nomor_nota' => '209/Bid.I/XI/2026',
+            'tanggal_nota' => '2026-11-30',
+            'hal' => 'Permohonan Penerbitan Surat Tugas Monitoring dan Evaluasi',
+            'lokasi_dinas' => 'Sekretaris Badan Pendidikan dan Pelatihan Keuangan Jl. Purnawarman No 99 Jakarta Selatan',
+            'keperluan' => 'Monitoring dan Evaluasi bagi Penerima Beasiswa Program Rintisan Gelar',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-12-09',
+            'tanggal_selesai' => '2026-12-11',
+            'pegawai_ditugaskan' => [
+                ['pegawai_id' => $pegawai1->id],
+                ['pegawai_id' => $pegawai2->id],
+                ['pegawai_id' => $pegawai3->id],
+            ],
+        ])->assertRedirect(route('portal.nota-dinas'));
+
+        $multiNota = NotaDinas::where('nomor_nota', '209/Bid.I/XI/2026')->firstOrFail();
+        $multiPdfRes = $this->actingAs($user2)->get(route('surat-tugas.pdf', $multiNota->id));
+        $multiPdfRes->assertOk();
+        $multiBytes = $multiPdfRes->getContent();
+        $this->assertStringStartsWith('%PDF-', $multiBytes);
+        $this->assertStringContainsString('609.449 935.433', $multiBytes);
+        preg_match_all('/\/Type\s*\/Page\b/', $multiBytes, $multiPages);
+        $this->assertCount(2, $multiPages[0]);
+
+        // 4. Pengajuan tanpa nomor surat (opsional) tetap berhasil disimpan dan menghasilkan PDF
+        $this->actingAs($user1)->post(route('portal.nota-dinas.store'), [
+            'file_nota' => UploadedFile::fake()->create('dasar-kosong.pdf', 120, 'application/pdf'),
+            'nomor_nota' => '',
+            'tanggal_nota' => '2026-12-22',
+            'hal' => 'Penugasan Tanpa Nomor Awal',
+            'lokasi_dinas' => 'Bogor',
+            'keperluan' => 'Koordinasi Internal',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-12-23',
+            'tanggal_selesai' => '2026-12-23',
+            'pegawai_ditugaskan' => [['pegawai_id' => $pegawai1->id]],
+        ])->assertRedirect(route('portal.nota-dinas'));
+
+        $tanpaNomor = NotaDinas::where('hal', 'Penugasan Tanpa Nomor Awal')->firstOrFail();
+        $this->assertNull($tanpaNomor->nomor_nota);
+        $tanpaNomorPdf = $this->actingAs($user1)->get(route('surat-tugas.pdf', $tanpaNomor->id));
+        $tanpaNomorPdf->assertOk();
+        $this->assertStringStartsWith('%PDF-', $tanpaNomorPdf->getContent());
+
+        // 5. Preview Draft PDF dengan nomor surat "585", tanggal "2026-12-02", dan Perihal teks panjang multi-baris (>255 karakter)
+        $longPerihal = "Nota Dinas Kepala Bidang Perencanaan Pengembangan Kompetensi SDM Aparatur Nomor: 209/Bid.I/XI/2026 Tanggal 30 November 2026 Hal Permohonan Penerbitan Surat Tugas Monitoring dan Evaluasi Institut Teknologi Sepuluh November;\nDaftar Isian Pelaksanaan Anggaran (DIPA) Pusat Pengembangan SDM Aparatur Perhubungan Tahun Anggaran 2026 Nomor : SP DIPA-022.12.1.440006/2026, Tanggal 14 Desember 2025 pada Mata Anggaran 4626.EBC.954.052.B.524111;";
+
+        $this->actingAs($user1)->post(route('portal.nota-dinas.store'), [
+            'file_nota' => UploadedFile::fake()->create('dasar-panjang.pdf', 120, 'application/pdf'),
+            'nomor_nota' => '585',
+            'tanggal_nota' => '2026-12-02',
+            'hal' => $longPerihal,
+            'lokasi_dinas' => 'Jakarta Selatan',
+            'keperluan' => 'Monitoring dan Evaluasi',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-12-09',
+            'tanggal_selesai' => '2026-12-11',
+            'pegawai_ditugaskan' => [['pegawai_id' => $pegawai1->id], ['pegawai_id' => $pegawai2->id]],
+        ])->assertRedirect(route('portal.nota-dinas'));
+
+        $this->assertDatabaseHas('nota_dinas', ['nomor_nota' => '585', 'hal' => $longPerihal]);
+
+        $renderedHtml = view('surat-tugas.pdf', [
+            'nomorSurat' => '585',
+            'tahunSurat' => '2026',
+            'bulanTahunSurat' => 'Desember 2026',
+            'tanggalSuratLengkap' => '2 Desember 2026',
+            'dasarItems' => explode("\n", $longPerihal),
+            'lokasiDinas' => 'Jakarta',
+            'keperluan' => 'Rapat Evaluasi',
+            'berkendara' => 'Pribadi',
+            'rentangTanggal' => '09 Desember 2026 s/d 11 Desember 2026',
+            'tanggalMulaiShort' => '09-Des-26',
+            'tanggalSelesaiShort' => '11-Des-26',
+            'pegawaiList' => [
+                ['nama' => $pegawai1->nama, 'nip' => $pegawai1->nip, 'pangkat_gol' => 'Pembina (IV/a)', 'jabatan' => $pegawai1->jabatan],
+                ['nama' => $pegawai2->nama, 'nip' => $pegawai2->nip, 'pangkat_gol' => 'Penata Muda (III/a)', 'jabatan' => $pegawai2->jabatan],
+            ],
+        ])->render();
+        $this->assertStringContainsString('Nomor ST-PPSDMAP 585 Tahun 2026', $renderedHtml);
+        $this->assertStringContainsString('ST-PPSDMAP 585 Tahun 2026', $renderedHtml);
+        $this->assertStringContainsString('Bogor, 2 Desember 2026', $renderedHtml);
+        $this->assertStringContainsString('Daftar Isian Pelaksanaan Anggaran (DIPA)', $renderedHtml);
+        $this->assertStringContainsString('font-family: "Bookman Old Style"', $renderedHtml);
+        $this->assertStringContainsString('line-height: 1.0;', $renderedHtml);
+        $this->assertStringContainsString('font-size: 12pt;', $renderedHtml);
+        $this->assertStringContainsString('font-size: 11pt;', $renderedHtml);
+        $this->assertSame(2, substr_count($renderedHtml, '2 Desember 2026'));
+
+        $draftRes = $this->actingAs($user1)->post(route('surat-tugas.preview-pdf'), [
+            'nomor_nota' => '585',
+            'tanggal_nota' => '2026-12-02',
+            'hal' => $longPerihal,
+            'lokasi_dinas' => 'Jakarta',
+            'keperluan' => 'Rapat Evaluasi',
+            'berkendara' => 'Pribadi',
+            'tanggal_mulai' => '2026-12-09',
+            'tanggal_selesai' => '2026-12-11',
+            'pegawai_ditugaskan' => [
+                ['pegawai_id' => $pegawai1->id],
+                ['pegawai_id' => $pegawai2->id],
+            ],
+        ]);
+        $draftRes->assertOk();
+        $draftBytes = $draftRes->getContent();
+        $this->assertStringStartsWith('%PDF-', $draftBytes);
+        preg_match_all('/\/Type\s*\/Page\b/', $draftBytes, $draftPages);
+        $this->assertCount(2, $draftPages[0]);
+    }
+
+    public function test_admin_can_upload_update_and_reset_custom_kop_pdf_template(): void
+    {
+        Storage::fake('public');
+
+        $admin = User::factory()->create([
+            'name' => 'Administrator',
+            'email' => 'admin@example.com',
+            'role' => 'superadmin',
+            'status' => 'aktif',
+        ]);
+        [$pegawai1, $pegawaiUser] = $this->createPegawaiUser('Pegawai Biasa', '199001012019011001');
+        $pegawai1->update(['gol' => 'III/a', 'jabatan' => 'Analis SDM']);
+        [$pegawai2] = $this->createPegawaiUser('Rekan Pegawai', '199102022020012002');
+        $pegawai2->update(['gol' => 'III/b', 'jabatan' => 'Pranata Komputer']);
+
+        // Pegawai biasa tidak boleh upload/reset template kop PDF
+        $this->actingAs($pegawaiUser)->post(route('persuratan.kop-surat.store'), [])->assertForbidden();
+        $this->actingAs($pegawaiUser)->delete(route('persuratan.kop-surat.destroy'))->assertForbidden();
+
+        // Admin upload file PDF kop + hasil render halaman 1 JPEG
+        $pdfFile = UploadedFile::fake()->create('kop-ppsdmap-f4.pdf', 180, 'application/pdf');
+        $validJpgBytes = (string) file_get_contents(public_path('images/kop-kemenhub.jpg'));
+        $bgFile = UploadedFile::fake()->createWithContent('template-kop-bg.jpg', $validJpgBytes);
+
+        $this->actingAs($admin)->post(route('persuratan.kop-surat.store'), [
+            'kop_pdf' => $pdfFile,
+            'kop_bg_image' => $bgFile,
+            'content_top_mm' => 48,
+            'content_bottom_mm' => 24,
+        ])->assertRedirect(route('persuratan.nota-dinas'))
+          ->assertSessionHas('success');
+
+        $this->assertTrue(Storage::disk('public')->exists('kop-surat/template-kop.pdf'));
+        $this->assertTrue(Storage::disk('public')->exists('kop-surat/template-kop-bg.jpg'));
+        $this->assertTrue(Storage::disk('public')->exists('kop-surat/config.json'));
+
+        // Halaman Admin menampilkan status Kop PDF Aktif
+        $adminPage = $this->actingAs($admin)->get(route('persuratan.nota-dinas'));
+        $adminPage->assertOk();
+        $this->assertTrue($adminPage->viewData('kopTemplate')['has_custom']);
+        $this->assertSame('kop-ppsdmap-f4.pdf', $adminPage->viewData('kopTemplate')['original_name']);
+        $this->assertSame(48, $adminPage->viewData('kopTemplate')['content_top_mm']);
+
+        // Admin dapat memperbarui jarak atas saja tanpa upload ulang file PDF
+        $this->actingAs($admin)->post(route('persuratan.kop-surat.store'), [
+            'content_top_mm' => 52,
+            'content_bottom_mm' => 25,
+        ])->assertRedirect(route('persuratan.nota-dinas'));
+
+        $updatedPage = $this->actingAs($admin)->get(route('persuratan.nota-dinas'));
+        $this->assertSame(52, $updatedPage->viewData('kopTemplate')['content_top_mm']);
+
+        // Generate PDF Surat Tugas 1 pegawai & 2 pegawai memakai latar template Kop PDF (F4)
+        $draft1 = $this->actingAs($pegawaiUser)->post(route('surat-tugas.preview-pdf'), [
+            'nomor_nota' => '10/ST/2026',
+            'tanggal_nota' => '2026-12-21',
+            'hal' => 'Uji Kop PDF Kustom',
+            'lokasi_dinas' => 'Jakarta',
+            'keperluan' => 'Koordinasi',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-12-22',
+            'tanggal_selesai' => '2026-12-22',
+            'pegawai_ditugaskan' => [['pegawai_id' => $pegawai1->id]],
+        ]);
+        $draft1->assertOk();
+        preg_match_all('/\/Type\s*\/Page\b/', $draft1->getContent(), $p1);
+        $this->assertCount(1, $p1[0]);
+
+        $draft2 = $this->actingAs($pegawaiUser)->post(route('surat-tugas.preview-pdf'), [
+            'nomor_nota' => '11/ST/2026',
+            'tanggal_nota' => '2026-12-21',
+            'hal' => 'Uji Kop PDF Kustom Lampiran',
+            'lokasi_dinas' => 'Jakarta',
+            'keperluan' => 'Koordinasi',
+            'berkendara' => 'Umum',
+            'tanggal_mulai' => '2026-12-22',
+            'tanggal_selesai' => '2026-12-23',
+            'pegawai_ditugaskan' => [['pegawai_id' => $pegawai1->id], ['pegawai_id' => $pegawai2->id]],
+        ]);
+        $draft2->assertOk();
+        preg_match_all('/\/Type\s*\/Page\b/', $draft2->getContent(), $p2);
+        $this->assertCount(2, $p2[0]);
+
+        // Admin dapat reset kembali ke Kop Default
+        $this->actingAs($admin)->delete(route('persuratan.kop-surat.destroy'))
+            ->assertRedirect(route('persuratan.nota-dinas'))
+            ->assertSessionHas('success');
+
+        $this->assertFalse(Storage::disk('public')->exists('kop-surat/config.json'));
+        $resetPage = $this->actingAs($admin)->get(route('persuratan.nota-dinas'));
+        $this->assertFalse($resetPage->viewData('kopTemplate')['has_custom']);
     }
 }

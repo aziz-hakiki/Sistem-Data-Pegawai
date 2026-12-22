@@ -34,6 +34,11 @@ class NotaDinas extends Model
         'kepada',
         'dari',
         'tanggal_nota',
+        'lokasi_dinas',
+        'keperluan',
+        'berkendara',
+        'tanggal_mulai',
+        'tanggal_selesai',
         'unit_kerja',
         'file_path',
         'file_original_name',
@@ -61,6 +66,8 @@ class NotaDinas extends Model
     {
         return [
             'tanggal_nota' => 'date',
+            'tanggal_mulai' => 'date',
+            'tanggal_selesai' => 'date',
             'tahap_1_at' => 'datetime',
             'tahap_2_at' => 'datetime',
             'tahap_3_at' => 'datetime',
@@ -142,6 +149,41 @@ class NotaDinas extends Model
         }
     }
 
+    public static function formatTanggalIndo(?\Carbon\CarbonInterface $date, bool $short = false): string
+    {
+        if (!$date) {
+            return '-';
+        }
+
+        $bulanFull = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        $bulanShort = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+            5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
+            9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+
+        $month = (int) $date->format('n');
+        if ($short) {
+            return $date->format('d') . '-' . ($bulanShort[$month] ?? $date->format('M')) . '-' . $date->format('y');
+        }
+
+        return $date->format('d') . ' ' . ($bulanFull[$month] ?? $date->format('F')) . ' ' . $date->format('Y');
+    }
+
+    public static function formatRentangTanggal(?\Carbon\CarbonInterface $mulai, ?\Carbon\CarbonInterface $selesai, bool $short = false): string
+    {
+        if (!$mulai && !$selesai) {
+            return '-';
+        }
+        $start = self::formatTanggalIndo($mulai ?: $selesai, $short);
+        $end = self::formatTanggalIndo($selesai ?: $mulai, $short);
+        return "{$start} s/d {$end}";
+    }
+
     /**
      * Format data untuk tabel dan modal Alpine di UI.
      */
@@ -178,12 +220,22 @@ class NotaDinas extends Model
 
         return [
             'id' => $this->id,
-            'nomor_nota' => $this->nomor_nota,
+            'nomor_nota' => (string) ($this->nomor_nota ?? ''),
             'hal' => $this->hal,
-            'kepada' => $this->kepada,
-            'dari' => $this->dari,
+            'kepada' => (string) ($this->kepada ?? ''),
+            'dari' => (string) ($this->dari ?? ''),
             'tanggal_nota' => $this->tanggal_nota?->format('Y-m-d') ?? '',
-            'tanggal_nota_label' => $this->tanggal_nota ? $this->tanggal_nota->translatedFormat('d F Y') : '-',
+            'tanggal_nota_label' => self::formatTanggalIndo($this->tanggal_nota),
+            'lokasi_dinas' => (string) ($this->lokasi_dinas ?? ''),
+            'keperluan' => (string) ($this->keperluan ?? ''),
+            'berkendara' => (string) ($this->berkendara ?: 'Umum'),
+            'tanggal_mulai' => $this->tanggal_mulai?->format('Y-m-d') ?? '',
+            'tanggal_selesai' => $this->tanggal_selesai?->format('Y-m-d') ?? '',
+            'tanggal_mulai_label' => self::formatTanggalIndo($this->tanggal_mulai),
+            'tanggal_selesai_label' => self::formatTanggalIndo($this->tanggal_selesai),
+            'rentang_tanggal_label' => self::formatRentangTanggal($this->tanggal_mulai, $this->tanggal_selesai, false),
+            'rentang_tanggal_short' => self::formatRentangTanggal($this->tanggal_mulai, $this->tanggal_selesai, true),
+            'pdf_url' => route('surat-tugas.pdf', ['id' => $this->id]),
             'pengaju_nama' => $this->pegawai?->nama ?? $this->user?->name ?? '-',
             'pengaju_nip' => $this->pegawai?->nip ?? $this->user?->nip ?? '-',
             'uploaded_at' => $this->created_at ? $this->created_at->timezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB' : '-',
@@ -206,6 +258,8 @@ class NotaDinas extends Model
                 'pegawai_id' => $p->pegawai_id,
                 'nama' => $p->nama,
                 'nip' => $p->nip ?: '-',
+                'pangkat_gol' => Pegawai::formatPangkatGol($p->pegawai?->gol, $p->pegawai?->status),
+                'jabatan' => $p->pegawai?->jabatan ?: '-',
                 'sumber' => $p->sumber ?: 'master',
             ])->values()->toArray(),
             'riwayat' => $riwayat,

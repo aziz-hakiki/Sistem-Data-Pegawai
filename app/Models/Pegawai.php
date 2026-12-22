@@ -187,4 +187,54 @@ class Pegawai extends Model
     {
         return $this->getVerifierStage() !== null;
     }
+
+    /**
+     * Format Pangkat & Golongan sesuai format resmi Surat Tugas (mis. "Penata Muda (III/a)").
+     */
+    public static function formatPangkatGol(?string $gol, ?string $status = null): string
+    {
+        $cleanGol = trim((string) $gol);
+        if ($cleanGol === '' || $cleanGol === '-') {
+            $cleanStatus = trim((string) $status);
+            return $cleanStatus !== '' ? $cleanStatus : '-';
+        }
+
+        $pnsMap = [
+            'I/a' => 'Juru Muda',
+            'I/b' => 'Juru Muda Tk. I',
+            'I/c' => 'Juru',
+            'I/d' => 'Juru Tk. I',
+            'II/a' => 'Pengatur Muda',
+            'II/b' => 'Pengatur Muda Tk. I',
+            'II/c' => 'Pengatur',
+            'II/d' => 'Pengatur Tk. I',
+            'III/a' => 'Penata Muda',
+            'III/b' => 'Penata Muda Tk. I',
+            'III/c' => 'Penata',
+            'III/d' => 'Penata Tk. I',
+            'IV/a' => 'Pembina',
+            'IV/b' => 'Pembina Tk. I',
+            'IV/c' => 'Pembina Utama Muda',
+            'IV/d' => 'Pembina Utama Madya',
+            'IV/e' => 'Pembina Utama',
+        ];
+
+        foreach ($pnsMap as $code => $pangkat) {
+            if (strcasecmp($cleanGol, $code) === 0) {
+                return "{$pangkat} ({$code})";
+            }
+        }
+
+        if (strcasecmp($cleanGol, 'PPPK') === 0) {
+            $cleanStatus = trim((string) $status);
+            return $cleanStatus !== '' ? $cleanStatus : 'PPPK';
+        }
+
+        if (preg_match('/^(I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII|XIII|XIV|XV|XVI|XVII)$/i', $cleanGol)) {
+            $roman = strtoupper($cleanGol);
+            return "PPPK (Gol. {$roman})";
+        }
+
+        return $cleanGol;
+    }
 }

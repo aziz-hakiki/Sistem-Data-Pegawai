@@ -68,7 +68,20 @@ Route::middleware('auth')->group(function () {
         Route::post('/nota-dinas', [NotaDinasController::class, 'store'])->name('nota-dinas.store');
         Route::put('/nota-dinas/{id}', [NotaDinasController::class, 'update'])->name('nota-dinas.update');
         Route::delete('/nota-dinas/{id}', [NotaDinasController::class, 'destroy'])->name('nota-dinas.destroy');
+
+        // Pengaturan Template Kop Surat PDF (Khusus Admin)
+        Route::post('/kop-surat', [NotaDinasController::class, 'uploadKopTemplate'])->name('kop-surat.store');
+        Route::delete('/kop-surat', [NotaDinasController::class, 'resetKopTemplate'])->name('kop-surat.destroy');
     });
+
+    // Preview & Generate PDF Surat Tugas (Ukuran F4)
+    Route::get('/surat-tugas/preview-kop-pdf', [NotaDinasController::class, 'previewKopPdf'])
+        ->name('surat-tugas.preview-kop-pdf');
+    Route::post('/surat-tugas/preview-pdf', [NotaDinasController::class, 'previewDraftPdf'])
+        ->name('surat-tugas.preview-pdf');
+    Route::get('/surat-tugas/{id}/pdf', [NotaDinasController::class, 'showPdf'])
+        ->whereNumber('id')
+        ->name('surat-tugas.pdf');
 
     // Manajemen Akun Pegawai (NIP & Login Pegawai)
     Route::prefix('akun-pegawai')->name('akun-pegawai.')->group(function () {

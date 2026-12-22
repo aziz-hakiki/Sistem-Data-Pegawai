@@ -70,6 +70,7 @@
                 <!-- Preview PDF -->
                 <template x-if="previewModal.open && previewModal.type === 'pdf'">
                     <iframe
+                        x-ref="previewPdfFrame"
                         :src="previewModal.url"
                         class="w-full h-[72vh] rounded-xl border border-slate-200 bg-white"
                         title="Pratinjau Berkas PDF"></iframe>
@@ -102,7 +103,17 @@
             </div>
 
             <!-- Footer -->
-            <div class="px-6 py-3.5 bg-white border-t border-slate-100 flex items-center justify-end gap-2.5">
+            <div class="px-6 py-3.5 bg-white border-t border-slate-100 flex items-center justify-end gap-2.5 flex-wrap">
+                <button
+                    type="button"
+                    x-show="previewModal.type === 'pdf' && previewModal.url"
+                    @click="printPreviewPdf()"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#0e578c]/30 bg-sky-50 hover:bg-[#0e578c] hover:text-white text-[#0e578c] text-xs font-semibold shadow-xs transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                    </svg>
+                    <span>Cetak</span>
+                </button>
                 <a
                     :href="previewModal.url"
                     :download="previewModal.downloadName || previewModal.name"
@@ -137,12 +148,16 @@
                 type: 'other',
             },
 
+            extractFileExtension(value) {
+                const clean = (value || '').split('?')[0].split('#')[0].trim();
+                if (!clean) return '';
+                const segment = clean.split('/').pop() || '';
+                if (!segment.includes('.')) return '';
+                return segment.split('.').pop().toLowerCase();
+            },
+
             detectPreviewType(url, name) {
-                const getExt = (value) => {
-                    const clean = (value || '').split('?')[0].split('#')[0].trim().toLowerCase();
-                    return clean.includes('.') ? clean.split('.').pop() : '';
-                };
-                const ext = getExt(url) || getExt(name);
+                const ext = this.extractFileExtension(url) || this.extractFileExtension(name);
                 if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) {
                     return 'image';
                 }
@@ -155,11 +170,7 @@
             openPreviewModal(url, name = '', size = '', originalName = '') {
                 const fallbackName = originalName || (url ? url.split('/').pop() : 'Berkas');
                 const resolvedName = (name || '').trim() || fallbackName;
-                const getExt = (value) => {
-                    const clean = (value || '').split('?')[0].split('#')[0].trim().toLowerCase();
-                    return clean.includes('.') ? clean.split('.').pop() : '';
-                };
-                const ext = getExt(originalName) || getExt(url);
+                const ext = this.extractFileExtension(originalName) || this.extractFileExtension(url);
                 const resolvedDownloadName = (ext && !resolvedName.toLowerCase().endsWith('.' + ext))
                     ? `${resolvedName}.${ext}`
                     : resolvedName;
@@ -172,7 +183,22 @@
                 this.previewModal.open = true;
             },
 
+            printPreviewPdf() {
+                const frame = this.$refs.previewPdfFrame;
+                if (frame && frame.contentWindow) {
+                    try {
+                        frame.contentWindow.focus();
+                        frame.contentWindow.print();
+                    } catch (e) {
+                        window.print();
+                    }
+                }
+            },
+
             closePreviewModal() {
+                if (this.previewModal.url && this.previewModal.url.startsWith('blob:')) {
+                    URL.revokeObjectURL(this.previewModal.url);
+                }
                 this.previewModal.open = false;
                 this.previewModal.url = '';
                 this.previewModal.downloadName = '';
